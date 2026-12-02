@@ -1,4 +1,4 @@
-"""人口分析ページ：人口ヒートマップと年齢別グラフを表示する
+"""人口分析ページ：人口マップ（250mメッシュ）と年齢別グラフを表示する
 
 このファイルは「画面に何をどう並べるか」だけを担当します。
 - データを取ってくる処理 → src/data_sources/
@@ -11,7 +11,7 @@ import streamlit as st
 
 from src.analysis.population import AGE_COLUMNS, summarize_age_groups
 from src.charts.graphs import age_ratio_chart
-from src.charts.maps import population_heatmap
+from src.charts.maps import color_scale_max, legend_html, population_mesh_map
 from src.data_sources.estat_mesh import load_mesh_population
 
 # 前処理済みのデータ（scripts/build_fukuoka_data.py で作成）
@@ -26,10 +26,10 @@ st.caption(
 # --- データの読み込み ---
 df = load_mesh_population(DATA_PATH)
 
-# --- サイドバー：ヒートマップに表示する年齢層を選ぶ ---
+# --- サイドバー：地図に表示する年齢層を選ぶ ---
 st.sidebar.header("表示設定")
 target_label = st.sidebar.radio(
-    "ヒートマップに表示する人口",
+    "地図に表示する人口",
     options=["総人口", *AGE_COLUMNS.values()],
 )
 # 画面の表示名（例：「65歳以上」）から、データの列名（例：「age_65_over」）を探す
@@ -51,8 +51,10 @@ col3.metric("メッシュ数（250m四方）", f"{len(df):,} 区画")
 # --- 地図とグラフを横に並べる ---
 left, right = st.columns([3, 2])
 with left:
-    st.subheader(f"人口ヒートマップ（{target_label}）")
-    st.pydeck_chart(population_heatmap(df, target_column))
+    st.subheader(f"人口マップ（{target_label}）")
+    st.pydeck_chart(population_mesh_map(df, target_column), height=550)
+    st.markdown(legend_html(color_scale_max(df, target_column)), unsafe_allow_html=True)
+    st.caption("1マス = 約250m四方。マスにマウスを乗せると、区の名前と年齢別の人口が表示されます。")
 with right:
     st.subheader("年齢別の人口割合")
     st.plotly_chart(age_ratio_chart(summary), width="stretch")

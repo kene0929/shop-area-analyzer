@@ -6,7 +6,7 @@
 
 処理の流れ
 1. e-Stat からダウンロードした元データ（data/raw/）を読む       → read_estat_mesh_csv()
-2. 福岡市など、指定した市区町村のメッシュだけに絞り込む          → read_city_mesh_codes()
+2. 福岡市など、指定した市区町村のメッシュだけに絞り込む          → read_city_mesh_areas(), filter_by_city()
 3. アプリで使いやすい形のCSV（data/processed/）として保存する   → scripts/build_fukuoka_data.py
 4. アプリはその保存済みCSVを読むだけ                         → load_mesh_population()
 """
@@ -62,21 +62,35 @@ def read_estat_mesh_csv(path: Path) -> pd.DataFrame:
     return df.drop(columns=["HTKSYORI"])
 
 
-def read_city_mesh_codes(path: Path, city_codes: list[str]) -> set[str]:
-    """市区町村別メッシュ・コード一覧から、指定した市区町村の3次メッシュ（8桁）を返す"""
+def read_city_mesh_areas(path: Path, city_codes: list[str], prefix: str = "") -> dict[str, str]:
+    """市区町村別メッシュ・コード一覧から、3次メッシュ（8桁）→ 区の名前 の対応表を返す
+
+    path       : 市区町村別メッシュ・コード一覧のCSV
+    city_codes : 対象の市区町村コード（例：福岡市の7区）
+    prefix     : 名前から取り除く文字（例："福岡市" → 「福岡市東区」を「東区」にする）
+
+    1つのメッシュが2つの区にまたがる場合は「中央区・博多区」のようにつなげます。
+    """
     mesh_list = pd.read_csv(path, encoding="cp932", dtype=str)
     mesh_list.columns = ["city_code", "city_name", "mesh_code"]
-    target = mesh_list[mesh_list["city_code"].isin(city_codes)]
-    return set(target["mesh_code"])
+    target = mesh_list[mesh_list["city_code"].isin(city_codes)].copy()
+    target["area_name"] = target["city_name"].str.removeprefix(prefix)
+
+    # メッシュ・コードごとにまとめて、区の名前を「・」でつなげる
+    areas = target.groupby("mesh_code")["area_name"].agg(lambda names: "・".join(sorted(set(names))))
+    return areas.to_dict()
 
 
-def filter_by_city(df: pd.DataFrame, city_mesh_codes: set[str]) -> pd.DataFrame:
-    """250mメッシュ（10桁）のうち、指定した3次メッシュ（先頭8桁）に入るものだけを残す
+def filter_by_city(df: pd.DataFrame, mesh_areas: dict[str, str]) -> pd.DataFrame:
+    """250mメッシュ（10桁）のうち、指定した3次メッシュ（先頭8桁）に入るものだけを残し、区の名前（area列）を付ける
 
     ⚠️ 3次メッシュ（約1km四方）単位で絞り込むため、市の境界にかかるメッシュは
        隣の市町村の人口も一部含みます（そのため公式の市人口より少し多くなります）"""
-    in_city = df["mesh_code"].str[:8].isin(city_mesh_codes)
-    return df[in_city].reset_index(drop=True)
+    parent_mesh = df["mesh_code"].str[:8]  # 250mメッシュの先頭8桁 = それが入っている3次メッシュ
+    in_city = parent_mesh.isin(mesh_areas.keys())
+    result = df[in_city].copy()
+    result["area"] = parent_mesh[in_city].map(mesh_areas)
+    return result.reset_index(drop=True)
 
 
 @st.cache_data  # 一度読み込んだら覚えておき、画面を操作するたびに読み直さない

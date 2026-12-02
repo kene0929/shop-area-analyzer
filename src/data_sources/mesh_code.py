@@ -45,3 +45,17 @@ def mesh_to_center(mesh_code: str) -> tuple[float, float]:
     lon += LON_SIZE_SECONDS[len(code)] / 2 / 3600
 
     return lat, lon
+
+
+def mesh_polygon(mesh_code: str) -> list[list[float]]:
+    """メッシュの四角形の4つの角を [[経度, 緯度], ...] の形で返す（地図にマスを描くため）"""
+    code = str(mesh_code)
+    lat, lon = mesh_to_center(code)
+    half_lat = LAT_SIZE_SECONDS[len(code)] / 2 / 3600
+    half_lon = LON_SIZE_SECONDS[len(code)] / 2 / 3600
+    return [
+        [lon - half_lon, lat - half_lat],  # 南西
+        [lon + half_lon, lat - half_lat],  # 南東
+        [lon + half_lon, lat + half_lat],  # 北東
+        [lon - half_lon, lat + half_lat],  # 北西
+    ]
