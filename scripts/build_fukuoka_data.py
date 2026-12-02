@@ -16,7 +16,7 @@ from pathlib import Path
 
 from src.data_sources.estat_mesh import (
     filter_by_city,
-    read_city_mesh_codes,
+    read_city_mesh_areas,
     read_estat_mesh_csv,
 )
 
@@ -39,8 +39,8 @@ FUKUOKA_CITY_WARDS = {
 
 def main() -> None:
     df = read_estat_mesh_csv(RAW_MESH_DATA)
-    city_meshes = read_city_mesh_codes(RAW_MESH_LIST, list(FUKUOKA_CITY_WARDS))
-    fukuoka = filter_by_city(df, city_meshes)
+    mesh_areas = read_city_mesh_areas(RAW_MESH_LIST, list(FUKUOKA_CITY_WARDS), prefix="福岡市")
+    fukuoka = filter_by_city(df, mesh_areas)
 
     # 人が住んでいないメッシュ（山林や海など）は除く
     fukuoka = fukuoka[fukuoka["total"] > 0]
