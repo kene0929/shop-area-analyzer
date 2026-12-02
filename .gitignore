@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Claude Code local settings
+.claude/
+
+# Raw downloaded data (rebuild with scripts/build_fukuoka_data.py)
+data/raw/
