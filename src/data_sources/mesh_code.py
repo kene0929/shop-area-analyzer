@@ -59,3 +59,32 @@ def mesh_polygon(mesh_code: str) -> list[list[float]]:
         [lon + half_lon, lat + half_lat],  # 北東
         [lon - half_lon, lat + half_lat],  # 北西
     ]
+
+
+def latlon_to_mesh(lat: float, lon: float) -> str:
+    """緯度・経度から、その地点が入っている250mメッシュ（10桁）のコードを返す
+
+    mesh_to_center() の逆の計算です。お店の位置を、人口データのマスと結びつけるのに使います。
+    """
+    # 小数の計算誤差を避けるため、緯度・経度を「秒」に直して整数の割り算で計算する
+    lat_sec = lat * 3600
+    lon_sec = (lon - 100) * 3600
+
+    # 1次メッシュ：緯度40分（2400秒）、経度1度（3600秒）ごと
+    p, lat_sec = divmod(lat_sec, 2400)
+    u, lon_sec = divmod(lon_sec, 3600)
+    # 2次メッシュ：緯度5分（300秒）、経度7分30秒（450秒）ごと
+    q, lat_sec = divmod(lat_sec, 300)
+    v, lon_sec = divmod(lon_sec, 450)
+    # 3次メッシュ：緯度30秒、経度45秒ごと
+    r, lat_sec = divmod(lat_sec, 30)
+    w, lon_sec = divmod(lon_sec, 45)
+    # 4次・5次メッシュ：さらに半分ずつ（1=南西, 2=南東, 3=北西, 4=北東）
+    a, lat_sec = divmod(lat_sec, 15)
+    b, lon_sec = divmod(lon_sec, 22.5)
+    c, _ = divmod(lat_sec, 7.5)
+    d, _ = divmod(lon_sec, 11.25)
+
+    digits = [p, u, q, v, r, w, a * 2 + b + 1, c * 2 + d + 1]
+    p, u, q, v, r, w, m4, m5 = (int(x) for x in digits)
+    return f"{p:02d}{u:02d}{q}{v}{r}{w}{m4}{m5}"

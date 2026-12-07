@@ -96,4 +96,4 @@ def filter_by_city(df: pd.DataFrame, mesh_areas: dict[str, str]) -> pd.DataFrame
 @st.cache_data  # 一度読み込んだら覚えておき、画面を操作するたびに読み直さない
 def load_mesh_population(path: str) -> pd.DataFrame:
     """前処理済みのメッシュ人口CSV（data/processed/）を読み込む"""
-    return pd.read_csv(path, dtype={"mesh_code": str})
+    return pd.read_csv(path, encoding="utf-8-sig", dtype={"mesh_code": str})

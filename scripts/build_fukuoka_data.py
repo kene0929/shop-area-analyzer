@@ -46,7 +46,8 @@ def main() -> None:
     fukuoka = fukuoka[fukuoka["total"] > 0]
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    fukuoka.to_csv(OUTPUT, index=False)
+    # utf-8-sig（BOM付きUTF-8）で保存すると、Excelでダブルクリックしても文字化けしない
+    fukuoka.to_csv(OUTPUT, index=False, encoding="utf-8-sig")
 
     print(f"保存しました: {OUTPUT}")
     print(f"メッシュ数: {len(fukuoka)}")
