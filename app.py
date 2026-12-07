@@ -22,6 +22,7 @@ st.set_page_config(
 pages = [
     st.Page("views/home.py", title="ホーム", icon="🏠", default=True),
     st.Page("views/population.py", title="人口分析", icon="👥"),
+    st.Page("views/restaurants.py", title="飲食店マップ", icon="🍜"),
 ]
 
 st.navigation(pages).run()
