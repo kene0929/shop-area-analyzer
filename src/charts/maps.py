@@ -1,5 +1,8 @@
 """地図の作成（pydeck を使用）
 
+- 人口マップ：population_mesh_map()
+- 飲食店マップ：restaurant_map()
+
 人口を「メッシュ（250m四方のマス）ごとに色を塗った四角形」で表示します。
 円がぼんやり広がるヒートマップと違い、拡大してもマスの大きさが実際の距離（250m）のまま変わらないので、
 どの場所に人が多いのかを正確に読み取れます。
@@ -59,11 +62,28 @@ def area_labels(df: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def population_mesh_map(df: pd.DataFrame, value_column: str) -> pdk.Deck:
-    """メッシュごとに人口で色を塗った地図を作る
+def japanese_text_options(texts) -> dict:
+    """TextLayer で日本語を表示するための設定
+
+    pydeck は文字列を「計算式」として扱うため、ただの文字列は pdk.types.String で包む。
+    また、日本語を表示するには、使う文字の一覧（character_set）を前もって教える必要がある。
+    """
+    return {
+        "character_set": pdk.types.String("".join(sorted(set("".join(texts))))),
+        "font_family": pdk.types.String('"Hiragino Sans", "Meiryo", "Noto Sans JP", sans-serif'),
+        "font_weight": pdk.types.String("bold"),
+        "font_settings": {"sdf": True},  # 文字のふち取りを有効にする
+        "outline_width": 4,
+        "outline_color": [255, 255, 255],
+    }
+
+
+def population_layers(df: pd.DataFrame, value_column: str, pickable: bool = True) -> list[pdk.Layer]:
+    """人口メッシュ（色を塗った四角形）と区の名前のレイヤーを作る
 
     df           : mesh_code, lat, lon, area と人口の列を持つデータ
     value_column : 色の濃さに使う列（例：total, age_65_over）
+    pickable     : マウスを乗せたときにツールチップを出すか（飲食店マップに重ねるときは出さない）
     """
     max_value = color_scale_max(df, value_column)
 
@@ -81,8 +101,8 @@ def population_mesh_map(df: pd.DataFrame, value_column: str) -> pdk.Deck:
         get_fill_color="color",
         get_line_color=[255, 255, 255, 60],  # マスの境目に薄い白線
         line_width_min_pixels=0.5,
-        pickable=True,  # マウスを乗せたときにツールチップを出せるようにする
-        auto_highlight=True,
+        pickable=pickable,  # マウスを乗せたときにツールチップを出せるようにする
+        auto_highlight=pickable,
     )
 
     labels = area_labels(df)
@@ -93,16 +113,23 @@ def population_mesh_map(df: pd.DataFrame, value_column: str) -> pdk.Deck:
         get_text="area",
         get_size=18,
         get_color=[40, 40, 40],
-        # pydeck は文字列を「計算式」として扱うため、ただの文字列は pdk.types.String で包む
-        # 表示に使う文字の一覧（日本語を表示するには、使う文字を前もって教える必要がある）
-        character_set=pdk.types.String("".join(sorted(set("".join(labels["area"]))))),
-        font_family=pdk.types.String('"Hiragino Sans", "Meiryo", "Noto Sans JP", sans-serif'),
-        font_weight=pdk.types.String("bold"),
-        font_settings={"sdf": True},  # 文字のふち取りを有効にする
-        outline_width=4,
-        outline_color=[255, 255, 255],
+        **japanese_text_options(labels["area"]),
+    )
+    return [mesh_layer, label_layer]
+
+
+def city_view_state(df: pd.DataFrame) -> pdk.ViewState:
+    """地図を最初に表示する位置とズーム（人口で重み付けした中心 = 人の多い場所に合わせる）"""
+    weights = df["total"]
+    return pdk.ViewState(
+        latitude=(df["lat"] * weights).sum() / weights.sum(),
+        longitude=(df["lon"] * weights).sum() / weights.sum(),
+        zoom=11,
     )
 
+
+def population_mesh_map(df: pd.DataFrame, value_column: str) -> pdk.Deck:
+    """メッシュごとに人口で色を塗った地図を作る（人口分析ページ用）"""
     tooltip = {
         "html": (
             "<b>{area}</b><br/>"
@@ -114,20 +141,94 @@ def population_mesh_map(df: pd.DataFrame, value_column: str) -> pdk.Deck:
         "style": {"fontSize": "13px"},
     }
 
-    # 地図を最初に表示する位置とズーム（人口で重み付けした中心 = 人の多い場所に合わせる）
-    weights = df["total"]
-    view_state = pdk.ViewState(
-        latitude=(df["lat"] * weights).sum() / weights.sum(),
-        longitude=(df["lon"] * weights).sum() / weights.sum(),
-        zoom=11,
-    )
-
     return pdk.Deck(
-        layers=[mesh_layer, label_layer],
-        initial_view_state=view_state,
+        layers=population_layers(df, value_column),
+        initial_view_state=city_view_state(df),
         map_style=BASEMAP_STYLE,
         tooltip=tooltip,
     )
+
+
+def restaurant_map(
+    shops: pd.DataFrame,
+    color_map: dict[str, list[int]],
+    color_column: str,
+    show_chain_names: bool,
+    population: pd.DataFrame,
+    show_population: bool,
+) -> pdk.Deck:
+    """飲食店を色分けした点で表示する地図を作る
+
+    shops            : lat, lon, name, major, category, chain の列を持つ飲食店データ（位置のある店だけ）
+    color_map        : {分類名: [赤, 緑, 青]}。color_column の値ごとの色
+    color_column     : 色分けに使う列（major / category / chain）
+    show_chain_names : True なら、チェーン店の上にチェーン名を文字で表示する
+    population       : 人口メッシュのデータ（地図の中心の計算と、重ねて表示するのに使う）
+    show_population  : True なら、人口メッシュを薄く重ねて表示する
+    """
+    # 地図に渡す列だけにする（空欄は、地図に渡せない NaN になっているので空の文字にする）
+    columns = ["lat", "lon", "name", "major", "category", "chain", "area", "is_chain"]
+    data = shops[columns].fillna({"name": "", "area": ""})
+    data["color"] = data[color_column].map(color_map)
+
+    layers = []
+    if show_population:
+        layers += population_layers(population, "total", pickable=False)
+
+    layers.append(
+        pdk.Layer(
+            "ScatterplotLayer",
+            data=data,
+            get_position=["lon", "lat"],
+            get_fill_color="color",
+            get_line_color=[255, 255, 255],
+            get_radius=25,  # 半径（メートル）。拡大すると点も大きくなる
+            radius_min_pixels=3,  # 縮小しても、点が小さくなりすぎないようにする
+            radius_max_pixels=12,
+            stroked=True,
+            line_width_min_pixels=1,
+            pickable=True,
+            auto_highlight=True,
+        )
+    )
+
+    if show_chain_names:
+        chains = data[data["is_chain"]]
+        if not chains.empty:
+            layers.append(
+                pdk.Layer(
+                    "TextLayer",
+                    data=chains,
+                    get_position=["lon", "lat"],
+                    get_text="chain",
+                    get_size=12,
+                    get_color="color",
+                    get_pixel_offset=[0, -14],  # 点と重ならないように、少し上にずらす
+                    **japanese_text_options(chains["chain"]),
+                )
+            )
+
+    tooltip = {
+        "html": "<b>{name}</b><br/>{major} ＞ {category} ＞ {chain}<br/>{area}",
+        "style": {"fontSize": "13px"},
+    }
+    return pdk.Deck(
+        layers=layers,
+        initial_view_state=city_view_state(population),
+        map_style=BASEMAP_STYLE,
+        tooltip=tooltip,
+    )
+
+
+def category_legend_html(counts: pd.Series, color_map: dict[str, list[int]]) -> str:
+    """分類ごとの色と件数の凡例をHTMLで作る（counts は {分類名: 件数}）"""
+    items = "".join(
+        f'<span style="display:inline-flex;align-items:center;margin:0 12px 4px 0;">'
+        f'<span style="width:12px;height:12px;border-radius:50%;margin-right:4px;'
+        f'background:rgb({",".join(map(str, color_map[name]))});"></span>{name}（{count:,}）</span>'
+        for name, count in counts.items()
+    )
+    return f'<div style="font-size:0.8rem;display:flex;flex-wrap:wrap;">{items}</div>'
 
 
 def legend_html(max_value: float, unit: str = "人") -> str:

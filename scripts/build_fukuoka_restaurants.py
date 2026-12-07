@@ -16,7 +16,7 @@
 
 from pathlib import Path
 
-from src.analysis.cuisine import UNKNOWN, add_cuisine_column
+from src.analysis.cuisine import UNKNOWN, add_cuisine_column, add_hierarchy_columns
 from src.data_sources.food_permits import filter_restaurants, read_permit_csv, to_app_columns
 from src.data_sources.mesh_code import latlon_to_mesh
 
@@ -32,7 +32,8 @@ LON_RANGE = (130.00, 130.55)
 def main() -> None:
     permits = read_permit_csv(RAW_PERMITS)
     restaurants = to_app_columns(filter_restaurants(permits))
-    restaurants = add_cuisine_column(restaurants)
+    restaurants = add_cuisine_column(restaurants)  # 中分類（category）
+    restaurants = add_hierarchy_columns(restaurants)  # 大分類（major）と小分類（chain）
 
     # 緯度・経度が福岡市の範囲内にある店だけ、250mメッシュのコードを付ける
     in_range = restaurants["lat"].between(*LAT_RANGE) & restaurants["lon"].between(*LON_RANGE)

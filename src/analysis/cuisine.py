@@ -6,6 +6,11 @@
 - 上から順にルールを調べ、最初に当てはまった種類にする（順番が大事）
 - どのルールにも当てはまらない店は「不明」にする（無理に決めない）
 - 英字は全角・半角、大文字・小文字を区別しない（"Ｃａｆｅ" も "CAFE" も "cafe" として扱う）
+
+分類は3つの階層に分けています。
+- 大分類（major）   ：料理の系統。例「麺類」
+- 中分類（category）：料理の種類。例「うどん・そば」
+- 小分類（chain）   ：大手チェーン名、または「その他」。例「丸亀製麺」
 """
 
 import unicodedata
@@ -13,6 +18,8 @@ import unicodedata
 import pandas as pd
 
 UNKNOWN = "不明"
+MOBILE = "仮設・移動"
+OTHER_CHAIN = "その他"  # 小分類：チェーン以外（個人店や、店舗の少ないチェーン）
 
 # 判定の前に取り除く言葉（キーワードと紛らわしい商業施設名など）
 # 例：「ウエストコート姪浜」は商業施設名で、うどんの「ウエスト」とは関係がない
@@ -22,10 +29,15 @@ IGNORE_WORDS = ["ウエストコート"]
 # 業態の欄にこれらの言葉がある場合は「仮設・移動」とする
 MOBILE_KEYWORDS = ["仮設", "自動車", "移動", "キッチンカー", "短期", "期間限定", "臨時", "列車"]
 
+# セブン-イレブンは、店名の「-」の書き方がばらばらなので、よくある書き方をまとめておく
+# （「セブンーイレブン」「セブン・イレブン」や、入力ミスの「セブンインブン」など）
+SEVEN_ELEVEN = ["セブン-イレブン", "セブンイレブン", "セブンーイレブン", "セブン・イレブン",
+                "セブン‐イレブン", "セブン₋イレブン", "セブンインブン"]
+
 # (種類, キーワードの一覧)。上にあるルールほど優先される
 CUISINE_RULES: list[tuple[str, list[str]]] = [
     # --- 飲食店以外の施設（飲食店営業の許可を持っているが、いわゆる飲食店ではない） ---
-    ("コンビニ", ["コンビニ", "セブン-イレブン", "セブンイレブン", "ローソン", "ファミリーマート",
+    ("コンビニ", ["コンビニ", *SEVEN_ELEVEN, "ローソン", "ファミリーマート",
                  "ミニストップ", "デイリーヤマザキ", "ポプラ"]),  # 「〇〇病院店」などがあるので給食より先
     ("給食施設", ["給食", "社員食堂", "学生食堂", "職員食堂", "医療食品", "社会福祉", "保育園", "幼稚園"]),
     ("スーパー・小売", ["スーパー", "小売", "百貨店", "イオン", "サニー", "マックスバリュ",
@@ -60,18 +72,27 @@ CUISINE_RULES: list[tuple[str, list[str]]] = [
 ]
 
 
+def normalize_text(text: str) -> str:
+    """判定しやすいように文字をそろえる
+
+    全角の英数字を半角にそろえ（例：「ＢＡＲ」→「BAR」）、小文字にして、紛らわしい言葉を取り除く
+    """
+    text = unicodedata.normalize("NFKC", text).lower()
+    for word in IGNORE_WORDS:
+        text = text.replace(word.lower(), "")
+    return text
+
+
 def classify_cuisine(name: str, style: str = "") -> str:
     """店名と業態から、飲食店の種類を1つ返す。わからない場合は「不明」"""
     # 空欄（pandasでは NaN という数値になる）は、空の文字列として扱う
     name = name if isinstance(name, str) else ""
     style = style if isinstance(style, str) else ""
     # 全角の英数字を半角にそろえる（例：「ＢＡＲ」→「BAR」）。そのうえで小文字にする
-    text = unicodedata.normalize("NFKC", f"{name} {style}").lower()
-    for word in IGNORE_WORDS:
-        text = text.replace(word.lower(), "")
+    text = normalize_text(f"{name} {style}")
 
     if any(word in style for word in MOBILE_KEYWORDS):
-        return "仮設・移動"
+        return MOBILE
 
     for category, keywords in CUISINE_RULES:
         if any(keyword.lower() in text for keyword in keywords):
@@ -83,4 +104,104 @@ def add_cuisine_column(df: pd.DataFrame) -> pd.DataFrame:
     """name・style 列から、種類（category 列）を追加する"""
     out = df.copy()
     out["category"] = [classify_cuisine(n, s) for n, s in zip(out["name"], out["style"])]
+    return out
+
+
+# --- 大分類：中分類（種類）をまとめたもの。画面のプルダウンもこの順番で並ぶ ---
+# 「仮設・移動」は店舗を構えていないため、どの大分類にも入れない（地図に表示しない）
+MAJOR_GROUPS: dict[str, list[str]] = {
+    "麺類": ["ラーメン", "うどん・そば"],
+    "ファストフード・ファミレス": ["ハンバーガー", "牛丼・定食", "ファミレス"],
+    "和食": ["寿司", "和食", "もつ鍋・水炊き"],
+    "肉料理": ["焼肉", "焼き鳥"],
+    "洋食・中華・アジア": ["洋食・イタリアン・フレンチ", "中華", "カレー"],
+    "その他の食事": ["お好み焼き・鉄板焼き", "食堂"],
+    "居酒屋・バー": ["居酒屋", "バー・スナック"],
+    "屋台": ["屋台"],
+    "カフェ": ["カフェ・喫茶"],
+    "テイクアウト": ["パン・弁当・惣菜"],
+    "小売・施設": ["コンビニ", "スーパー・小売", "ホテル・旅館", "給食施設"],
+    UNKNOWN: [UNKNOWN],
+}
+
+# 中分類 → 大分類 の逆引き表
+CATEGORY_TO_MAJOR = {category: major for major, categories in MAJOR_GROUPS.items() for category in categories}
+
+# --- 小分類：福岡市内に5店舗以上ある大手チェーン（2026年10月末のデータで数えたもの） ---
+# 中分類ごとに {チェーン名: 店名に含まれるキーワード} を書く。ここにない店はすべて「その他」
+# 基準を「5店舗以上」と決めておくと、データを更新したときも同じルールで見直せる
+CHAINS: dict[str, dict[str, list[str]]] = {
+    "うどん・そば": {
+        "ウエスト": ["ウエスト"],
+        "資さんうどん": ["資さん"],
+        "丸亀製麺": ["丸亀製麺"],
+        "牧のうどん": ["牧のうどん"],
+    },
+    "ラーメン": {
+        "一蘭": ["一蘭"],
+        "幸ちゃんラーメン": ["幸ちゃん"],
+        "一風堂": ["一風堂"],
+    },
+    "ハンバーガー": {
+        "マクドナルド": ["マクドナルド"],
+        "ケンタッキー": ["ケンタッキー"],
+        "モスバーガー": ["モスバーガー"],
+    },
+    "牛丼・定食": {
+        "吉野家": ["吉野家"],
+        "すき家": ["すき家"],
+        "松屋": ["松屋"],
+        "やよい軒": ["やよい軒"],
+    },
+    "ファミレス": {
+        "ガスト": ["ガスト"],
+        "ジョイフル": ["ジョイフル"],
+        "サイゼリヤ": ["サイゼリヤ"],
+        "ロイヤルホスト": ["ロイヤルホスト"],
+    },
+    "カフェ・喫茶": {
+        "スターバックス": ["スターバックス"],
+        "ミスタードーナツ": ["ミスタードーナツ"],
+        "コメダ珈琲": ["コメダ"],
+        "ドトール": ["ドトール"],
+    },
+    "カレー": {"CoCo壱番屋": ["coco壱", "ココイチ"]},
+    "中華": {
+        "リンガーハット": ["リンガーハット"],
+        "餃子の王将": ["王将"],
+    },
+    "寿司": {
+        "スシロー": ["スシロー"],
+        "はま寿司": ["はま寿司"],
+    },
+    "焼肉": {"焼肉きんぐ": ["焼肉きんぐ"]},
+    "居酒屋": {
+        "串カツ田中": ["串カツ田中"],
+        "鳥貴族": ["鳥貴族"],
+        "博多とりかわ大臣": ["とりかわ大臣"],
+    },
+    "パン・弁当・惣菜": {"ほっともっと": ["ほっともっと"]},
+    "コンビニ": {
+        "セブン-イレブン": SEVEN_ELEVEN,
+        "ファミリーマート": ["ファミリーマート"],
+        "ローソン": ["ローソン"],
+        "ミニストップ": ["ミニストップ"],
+    },
+}
+
+
+def find_chain(name: str, category: str) -> str:
+    """店名と中分類から、小分類（大手チェーン名、または「その他」）を返す"""
+    text = normalize_text(name if isinstance(name, str) else "")
+    for chain, keywords in CHAINS.get(category, {}).items():
+        if any(keyword.lower() in text for keyword in keywords):
+            return chain
+    return OTHER_CHAIN
+
+
+def add_hierarchy_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """category 列（中分類）から、大分類（major 列）と小分類（chain 列）を追加する"""
+    out = df.copy()
+    out["major"] = out["category"].map(CATEGORY_TO_MAJOR)  # 「仮設・移動」は空欄になる
+    out["chain"] = [find_chain(n, c) for n, c in zip(out["name"], out["category"])]
     return out
