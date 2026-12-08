@@ -11,7 +11,7 @@
 ## 使用技術
 - Python / Streamlit
 - pandas（データ集計）
-- pydeck（地図・ヒートマップ）
+- pydeck（地図・ヒートマップ）、背景地図は OpenFreeMap
 - plotly（グラフ）
 
 ## フォルダ構成
@@ -59,6 +59,10 @@ python -m scripts.build_fukuoka_data
 ```powershell
 python -m scripts.build_fukuoka_restaurants
 ```
+
+### 背景地図
+- [OpenFreeMap](https://openfreemap.org/)（© [OpenMapTiles](https://www.openmaptiles.org/)、Data from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors）
+- 商用利用が可能で、登録・APIキーは不要です
 
 ## 起動方法
 ```powershell

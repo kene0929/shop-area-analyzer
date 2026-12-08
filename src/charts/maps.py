@@ -13,8 +13,11 @@ import pydeck as pdk
 
 from src.data_sources.mesh_code import mesh_polygon
 
-# 背景地図（CARTO Voyager：地名や道路が見やすい明るい地図。APIキー不要）
-BASEMAP_STYLE = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"
+# 背景地図（OpenFreeMap の Liberty スタイル：地名や道路が見やすい明るい地図）
+# - 商用利用OK、登録・APIキー不要、利用回数の上限なし（https://openfreemap.org/）
+# - 出典（© OpenMapTiles、© OpenStreetMap contributors）は地図の右下に自動で表示される
+# - 別の地図に変えたいときは、この1行を変えるだけでよい
+BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 
 # 色の段階（人口が少ない → 多い）。黄色 → オレンジ → 赤
 COLOR_STOPS = [
