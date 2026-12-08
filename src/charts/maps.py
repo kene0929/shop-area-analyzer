@@ -159,6 +159,8 @@ def restaurant_map(
     show_chain_names: bool,
     population: pd.DataFrame,
     show_population: bool,
+    station: pd.Series | None = None,
+    radius_m: int = 0,
 ) -> pdk.Deck:
     """飲食店を色分けした点で表示する地図を作る
 
@@ -168,6 +170,8 @@ def restaurant_map(
     show_chain_names : True なら、チェーン店の上にチェーン名を文字で表示する
     population       : 人口メッシュのデータ（地図の中心の計算と、重ねて表示するのに使う）
     show_population  : True なら、人口メッシュを薄く重ねて表示する
+    station          : 駅（name, lat, lon を持つ1行）。指定すると、駅を中心に徒歩圏の円を描く
+    radius_m         : 徒歩圏の円の半径（メートル）
     """
     # 地図に渡す列だけにする（空欄は、地図に渡せない NaN になっているので空の文字にする）
     columns = ["lat", "lon", "name", "major", "category", "chain", "area", "is_chain"]
@@ -177,6 +181,21 @@ def restaurant_map(
     layers = []
     if show_population:
         layers += population_layers(population, "total", pickable=False)
+
+    if station is not None:
+        # 徒歩圏の円（店の点より下に描く）。円の大きさは実際の距離（メートル）で指定する
+        layers.append(
+            pdk.Layer(
+                "ScatterplotLayer",
+                data=[{"lat": station["lat"], "lon": station["lon"]}],
+                get_position=["lon", "lat"],
+                get_radius=radius_m,
+                get_fill_color=[30, 30, 30, 25],
+                get_line_color=[30, 30, 30, 200],
+                stroked=True,
+                line_width_min_pixels=2,
+            )
+        )
 
     layers.append(
         pdk.Layer(
@@ -211,13 +230,52 @@ def restaurant_map(
                 )
             )
 
+    if station is not None:
+        # 駅の位置（黒い点）と駅名
+        station_data = [{"lat": station["lat"], "lon": station["lon"], "name": f"{station['name']}駅"}]
+        layers.append(
+            pdk.Layer(
+                "ScatterplotLayer",
+                data=station_data,
+                get_position=["lon", "lat"],
+                get_fill_color=[20, 20, 20],
+                get_line_color=[255, 255, 255],
+                get_radius=40,
+                radius_min_pixels=6,
+                stroked=True,
+                line_width_min_pixels=2,
+            )
+        )
+        layers.append(
+            pdk.Layer(
+                "TextLayer",
+                data=station_data,
+                get_position=["lon", "lat"],
+                get_text="name",
+                get_size=16,
+                get_color=[20, 20, 20],
+                get_pixel_offset=[0, -18],
+                **japanese_text_options([station_data[0]["name"]]),
+            )
+        )
+        # 駅を中心に、徒歩圏の円がちょうど入るくらいまで拡大する（円が大きいほど引いて表示）
+        if radius_m <= 400:
+            zoom = 15
+        elif radius_m <= 800:
+            zoom = 14
+        else:
+            zoom = 13.5
+        view_state = pdk.ViewState(latitude=station["lat"], longitude=station["lon"], zoom=zoom)
+    else:
+        view_state = city_view_state(population)
+
     tooltip = {
         "html": "<b>{name}</b><br/>{major} ＞ {category} ＞ {chain}<br/>{area}",
         "style": {"fontSize": "13px"},
     }
     return pdk.Deck(
         layers=layers,
-        initial_view_state=city_view_state(population),
+        initial_view_state=view_state,
         map_style=BASEMAP_STYLE,
         tooltip=tooltip,
     )
