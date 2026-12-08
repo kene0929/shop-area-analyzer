@@ -46,3 +46,44 @@ def area_count_chart(
     )
     fig.update_layout(showlegend=False, margin=dict(t=10, b=10, l=10, r=10), height=400)
     return fig
+
+
+def station_count_chart(
+    ranking: pd.DataFrame, order: list[str], color_map: dict[str, list[int]], top_n: int = 15
+) -> go.Figure:
+    """店舗数が多い駅の上位を、ジャンルごとに色分けした横棒グラフで表示する
+
+    ranking   : count_shops_by_station_and_group() の結果（name, shop_count と、ジャンルごとの列を持つ）
+    order     : ジャンルの名前（この順番で積み上げる）
+    color_map : {ジャンル名: [赤, 緑, 青]}
+    top_n     : 表示する駅の数（多すぎると読めないので上位だけ）
+    """
+    top = ranking.nlargest(top_n, "shop_count")
+    # 横長の表（駅 × ジャンル）を、グラフで使いやすい縦長の表（駅, ジャンル, 店舗数）に変える
+    long = top.melt(id_vars="name", value_vars=order, var_name="ジャンル", value_name="店舗数")
+    fig = px.bar(
+        long,
+        x="店舗数",
+        y="name",
+        color="ジャンル",
+        orientation="h",
+        category_orders={"ジャンル": order, "name": top["name"].tolist()},  # 店舗数が多い駅を上に
+        color_discrete_map={name: f"rgb({r},{g},{b})" for name, (r, g, b) in color_map.items()},
+        labels={"name": "駅"},
+    )
+    # 棒の右端に、合計の店舗数を文字で表示する
+    fig.add_trace(
+        go.Scatter(
+            x=top["shop_count"],
+            y=top["name"],
+            mode="text",
+            text=top["shop_count"].map("{:,}".format),
+            textposition="middle right",
+            hoverinfo="skip",  # マウスを乗せても、合計の文字には吹き出しを出さない
+            showlegend=False,
+        )
+    )
+    # 合計の文字が右端で切れないように、横軸を少し長めにする
+    fig.update_xaxes(range=[0, top["shop_count"].max() * 1.18])
+    fig.update_layout(showlegend=False, margin=dict(t=10, b=10, l=10, r=10), height=420)
+    return fig
