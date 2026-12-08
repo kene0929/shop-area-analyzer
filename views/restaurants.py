@@ -23,6 +23,8 @@ from src.charts.maps import (
     OVERLAY_POPULATION,
     OVERLAY_TRAFFIC,
     category_legend_html,
+    color_scale_max,
+    legend_html,
     restaurant_map,
 )
 from src.data_sources.estat_mesh import load_mesh_population
@@ -155,6 +157,17 @@ with left:
     )
     counts = located[color_column].value_counts().reindex(order, fill_value=0)
     st.markdown(category_legend_html(counts, color_map), unsafe_allow_html=True)
+    # 店の下に重ねたメッシュの色が、どのくらいの量かを示すバー
+    if overlay == OVERLAY_TRAFFIC:
+        st.markdown(
+            legend_html(color_scale_max(traffic, "total_24h"), unit="台/日", title="交通量（国道・24時間 上下合計）"),
+            unsafe_allow_html=True,
+        )
+    elif overlay == OVERLAY_POPULATION:
+        st.markdown(
+            legend_html(color_scale_max(population, "total"), unit="人", title="人口（250m四方あたり）"),
+            unsafe_allow_html=True,
+        )
     st.caption(
         f"色は{COLUMN_LABELS[color_column]}を表します。点にマウスを乗せると店名が表示されます。"
         "「その他」には、個人店のほか、市内の店舗が5店未満のチェーンも含まれます。"
