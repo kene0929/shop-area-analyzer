@@ -6,6 +6,7 @@
 ## 機能
 - **人口マップ**：福岡市の人口を250m四方のマスごとに色分けして地図に表示（年齢層の切り替え、区名の表示、マウスを乗せると区名と年齢別人口を表示）
 - **年齢別グラフ**：エリアの年齢層ごとの人口割合と高齢化率を表示
+- **交通量マップ**：国道が通る250m四方のマスを、1日の交通量で色分けして表示（人口マップと切り替え、マウスを乗せると国道ごとの上り・下りの交通量を表示、飲食店マップにも重ねられる）
 - **飲食店マップ**：飲食店を大分類・中分類のプルダウンで絞り込み、地図に色分けして表示（中分類まで選ぶと、大手チェーンごとに色分けしてチェーン名を表示）。区ごとの店舗数グラフ、人口メッシュとの重ね合わせ
 - **駅からの距離**：駅を選ぶと、駅から徒歩◯分以内（直線距離、徒歩1分＝80m）の店に絞り込み、駅の1日の乗降客数を表示。駅ごとの店舗数ランキング
 
@@ -71,6 +72,21 @@ python -m scripts.build_fukuoka_restaurants
 2. 次を実行
 ```powershell
 python -m scripts.build_fukuoka_stations
+```
+
+### 交通量データ（`data/processed/fukuoka_traffic_mesh.csv`、`fukuoka_traffic_sections.csv`）
+- 出典：「令和3年度 全国道路・街路交通情勢調査 一般交通量調査 箇所別基本表」（国土交通省）（https://www.mlit.go.jp/road/census/r3/index.html ）を加工して作成（PDL1.0）
+- 区間の位置：センサスの区間には緯度・経度がないため、区間の両端の交差道路と区間の長さをもとに、OpenStreetMap の道路（© OpenStreetMap contributors、ODbL）と照合して決めています（`src/analysis/road_matching.py`）。交通量メッシュはOSMをもとに作ったデータなので、ODbL にしたがいます
+- 対象：福岡市内の一般国道 145区間（自動車専用道路の西九州自動車道は、沿道の店に関係しないため除外）。県道・市道はまだ入っていません
+- 照合の結果は `fukuoka_traffic_sections.csv` の `status` 列で確認できます。交差点の位置を手がかりにした区間では、OSMの道のりとセンサスの区間の長さの差は±17%以内でした
+- メッシュの値は、そのマスを通る国道の24時間交通量（上下合計）の最大値です
+
+#### データを作り直す場合
+1. 国土交通省「道路交通センサス」令和3年度の 箇所別基本表（CSV版）の福岡県（`kasyo40.csv`）を `data/raw/road_census/` に保存
+2. OpenStreetMap の福岡市周辺の主な道路（highway が motorway / trunk / primary / secondary / tertiary）を Overpass API で取得し、`data/raw/osm_roads/fukuoka_major_roads.json` として保存
+3. 次を実行（人口データ `fukuoka_city_mesh.csv` を先に作っておく）
+```powershell
+python -m scripts.build_fukuoka_traffic
 ```
 
 ### 背景地図

@@ -1,6 +1,7 @@
 """地図の作成（pydeck を使用）
 
 - 人口マップ：population_mesh_map()
+- 交通量マップ：traffic_mesh_map()
 - 飲食店マップ：restaurant_map()
 
 人口を「メッシュ（250m四方のマス）ごとに色を塗った四角形」で表示します。
@@ -29,6 +30,11 @@ COLOR_STOPS = [
     (189, 0, 38),
 ]
 FILL_ALPHA = 150  # 塗りの透明度（0〜255。小さいほど透けて、下の地名が読みやすい）
+
+# 飲食店マップで、店の下に重ねるメッシュの種類
+OVERLAY_NONE = "なし"
+OVERLAY_POPULATION = "人口"
+OVERLAY_TRAFFIC = "交通量（国道）"
 
 
 def value_to_color(value: float, max_value: float) -> list[int]:
@@ -121,6 +127,45 @@ def population_layers(df: pd.DataFrame, value_column: str, pickable: bool = True
     return [mesh_layer, label_layer]
 
 
+def traffic_layers(traffic: pd.DataFrame, population: pd.DataFrame, pickable: bool = True) -> list[pdk.Layer]:
+    """交通量メッシュ（国道が通るマスを、24時間交通量で色分けした四角形）と区の名前のレイヤーを作る
+
+    traffic    : mesh_code, total_24h, roads_label, area の列を持つデータ
+    population : 区の名前を置く位置の計算に使う
+    """
+    max_value = color_scale_max(traffic, "total_24h")
+    data = traffic.copy()
+    data["polygon"] = [mesh_polygon(code) for code in data["mesh_code"]]
+    data["color"] = [value_to_color(v, max_value) for v in data["total_24h"]]
+    mesh_layer = pdk.Layer(
+        "PolygonLayer",
+        data=data,
+        get_polygon="polygon",
+        get_fill_color="color",
+        get_line_color=[255, 255, 255, 60],
+        line_width_min_pixels=0.5,
+        pickable=pickable,
+        auto_highlight=pickable,
+    )
+    # 区の名前は、人口メッシュと同じ位置に表示する
+    return [mesh_layer, population_layers(population, "total")[1]]
+
+
+def traffic_mesh_map(traffic: pd.DataFrame, population: pd.DataFrame) -> pdk.Deck:
+    """メッシュごとに国道の交通量で色を塗った地図を作る（人口分析ページで切り替えて表示）"""
+    tooltip = {
+        # roads_label には、そのマスを通る国道ごとの上り・下り・合計の交通量が、改行で区切って入っている
+        "text": "{area}\n{roads_label}",
+        "style": {"fontSize": "13px", "whiteSpace": "pre-line"},  # 改行をそのまま表示する
+    }
+    return pdk.Deck(
+        layers=traffic_layers(traffic, population),
+        initial_view_state=city_view_state(population),
+        map_style=BASEMAP_STYLE,
+        tooltip=tooltip,
+    )
+
+
 def city_view_state(df: pd.DataFrame) -> pdk.ViewState:
     """地図を最初に表示する位置とズーム（人口で重み付けした中心 = 人の多い場所に合わせる）"""
     weights = df["total"]
@@ -158,7 +203,8 @@ def restaurant_map(
     color_column: str,
     show_chain_names: bool,
     population: pd.DataFrame,
-    show_population: bool,
+    overlay: str = OVERLAY_NONE,
+    traffic: pd.DataFrame | None = None,
     station: pd.Series | None = None,
     radius_m: int = 0,
 ) -> pdk.Deck:
@@ -169,7 +215,8 @@ def restaurant_map(
     color_column     : 色分けに使う列（major / category / chain）
     show_chain_names : True なら、チェーン店の上にチェーン名を文字で表示する
     population       : 人口メッシュのデータ（地図の中心の計算と、重ねて表示するのに使う）
-    show_population  : True なら、人口メッシュを薄く重ねて表示する
+    overlay          : 店の下に重ねるメッシュ（OVERLAY_NONE / OVERLAY_POPULATION / OVERLAY_TRAFFIC）
+    traffic          : 交通量メッシュのデータ（overlay が OVERLAY_TRAFFIC のときに使う）
     station          : 駅（name, lat, lon を持つ1行）。指定すると、駅を中心に徒歩圏の円を描く
     radius_m         : 徒歩圏の円の半径（メートル）
     """
@@ -179,8 +226,10 @@ def restaurant_map(
     data["color"] = data[color_column].map(color_map)
 
     layers = []
-    if show_population:
+    if overlay == OVERLAY_POPULATION:
         layers += population_layers(population, "total", pickable=False)
+    elif overlay == OVERLAY_TRAFFIC and traffic is not None:
+        layers += traffic_layers(traffic, population, pickable=False)
 
     if station is not None:
         # 徒歩圏の円（店の点より下に描く）。円の大きさは実際の距離（メートル）で指定する
