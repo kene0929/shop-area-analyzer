@@ -18,15 +18,23 @@ from src.analysis.restaurants import (
 )
 from src.analysis.stations import count_shops_by_station_and_group, shops_near_station, walk_radius_m
 from src.charts.graphs import area_count_chart, station_count_chart
-from src.charts.maps import category_legend_html, restaurant_map
+from src.charts.maps import (
+    OVERLAY_NONE,
+    OVERLAY_POPULATION,
+    OVERLAY_TRAFFIC,
+    category_legend_html,
+    restaurant_map,
+)
 from src.data_sources.estat_mesh import load_mesh_population
 from src.data_sources.food_permits import load_restaurants
+from src.data_sources.road_census import load_traffic_mesh
 from src.data_sources.stations import LATEST_YEAR, load_stations
 
 # 前処理済みのデータ（scripts/ のスクリプトで作成）
 RESTAURANT_PATH = "data/processed/fukuoka_restaurants.csv"
 POPULATION_PATH = "data/processed/fukuoka_city_mesh.csv"
 STATION_PATH = "data/processed/fukuoka_stations.csv"
+TRAFFIC_PATH = "data/processed/fukuoka_traffic_mesh.csv"
 
 NO_STATION = "指定しない"
 WALK_MINUTES = [3, 5, 10, 15]
@@ -44,6 +52,7 @@ st.caption(
 restaurants = load_restaurants(RESTAURANT_PATH)
 population = load_mesh_population(POPULATION_PATH)
 stations = load_stations(STATION_PATH)  # 乗降客数の多い順に並んでいる
+traffic = load_traffic_mesh(TRAFFIC_PATH)
 
 # --- サイドバー：分類を選ぶ ---
 st.sidebar.header("表示設定")
@@ -60,7 +69,11 @@ include_unknown = st.sidebar.checkbox(
     help="店名だけでは種類がわからない店です（約1.2万店）。灰色の点で表示します。"
     "大分類が「すべて（飲食店）」のときだけ使えます。",
 )
-show_population = st.sidebar.checkbox("人口メッシュを重ねる", value=False)
+overlay = st.sidebar.selectbox(
+    "店の下に重ねるメッシュ",
+    [OVERLAY_NONE, OVERLAY_POPULATION, OVERLAY_TRAFFIC],
+    help="人口：250m四方ごとの人口。交通量：国道が通るマスの1日の交通量（道路交通センサス 令和3年度）",
+)
 
 # --- サイドバー：駅からの距離で絞り込む ---
 st.sidebar.subheader("駅からの距離")
@@ -133,7 +146,8 @@ with left:
             color_column,
             show_chain_names=color_column == "chain",
             population=population,
-            show_population=show_population,
+            overlay=overlay,
+            traffic=traffic,
             station=station,
             radius_m=walk_radius_m(minutes),
         ),

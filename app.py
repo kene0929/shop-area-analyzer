@@ -21,7 +21,7 @@ st.set_page_config(
 # アプリのページ一覧（上から順にメニューに並ぶ）
 pages = [
     st.Page("views/home.py", title="ホーム", icon="🏠", default=True),
-    st.Page("views/population.py", title="人口分析", icon="👥"),
+    st.Page("views/population.py", title="人口・交通量", icon="👥"),
     st.Page("views/restaurants.py", title="飲食店マップ", icon="🍜"),
 ]
 
