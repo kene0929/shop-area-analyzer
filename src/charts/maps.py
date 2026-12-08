@@ -341,11 +341,16 @@ def category_legend_html(counts: pd.Series, color_map: dict[str, list[int]]) -> 
     return f'<div style="font-size:0.8rem;display:flex;flex-wrap:wrap;">{items}</div>'
 
 
-def legend_html(max_value: float, unit: str = "人") -> str:
-    """色の凡例（どの色が何人くらいか）をHTMLで作る"""
+def legend_html(max_value: float, unit: str = "人", title: str = "") -> str:
+    """色の凡例（どの色がどのくらいの量か）をHTMLで作る
+
+    title : バーの上に表示する見出し（例：「交通量（国道・24時間）」）。空なら表示しない
+    """
     gradient = ", ".join(f"rgb{color}" for color in COLOR_STOPS)
+    heading = f'<div style="margin-bottom: 2px;">{title}</div>' if title else ""
     return f"""
 <div style="font-size: 0.8rem;">
+  {heading}
   <div style="height: 10px; border-radius: 4px; background: linear-gradient(to right, {gradient});"></div>
   <div style="display: flex; justify-content: space-between;">
     <span>0 {unit}</span><span>{max_value / 2:,.0f} {unit}</span><span>{max_value:,.0f} {unit}以上</span>
