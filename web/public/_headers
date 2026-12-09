@@ -1,0 +1,17 @@
+# Cloudflare Pages が、ファイルを配るときに付ける設定（ヘッダー）
+# https://developers.cloudflare.com/pages/configuration/headers/
+
+# すべてのページ：基本的なセキュリティの設定
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# データ（JSON）：1時間はブラウザに保存したものを使う（データの更新は月1回程度のため）
+/data/*
+  Cache-Control: public, max-age=3600
+
+# Next.js が作るファイル：名前に中身の目印が入っていて変わらないので、長く保存してよい
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

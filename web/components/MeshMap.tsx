@@ -12,11 +12,12 @@ import DeckGL from "@deck.gl/react";
 import { PolygonLayer, TextLayer } from "@deck.gl/layers";
 import type { PickingInfo } from "@deck.gl/core";
 import Map from "react-map-gl/maplibre";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import type { PopulationMesh } from "@/lib/data";
 import { colorScaleMax, meshCenter, meshPolygon, valueToColor } from "@/lib/geo";
 import { BASEMAP_STYLE, CITY_VIEW, JAPANESE_TEXT, areaLabels } from "@/lib/map";
+import TapInfo from "./TapInfo";
 
 /** 地図に描くメッシュ1つ分 */
 export type MeshCell = {
@@ -31,6 +32,7 @@ type Props = {
 };
 
 export default function MeshMap({ cells, population }: Props) {
+  const [tapped, setTapped] = useState<string | null>(null); // タップしたマスの説明
   // 四角形と色は、データが変わったときだけ作り直す
   const polygons = useMemo(() => {
     const max = colorScaleMax(cells.map((c) => c.value));
@@ -60,12 +62,26 @@ export default function MeshMap({ cells, population }: Props) {
     }),
   ];
 
-  const getTooltip = ({ object, layer }: PickingInfo) =>
-    object && layer?.id === "mesh" ? { text: (object as MeshCell).tooltip } : null;
+  /** マスの説明（マウスを乗せたとき・タップしたときに表示する） */
+  const describe = ({ object, layer }: PickingInfo): string | null =>
+    object && layer?.id === "mesh" ? (object as MeshCell).tooltip : null;
+  const getTooltip = (info: PickingInfo) => {
+    const text = describe(info);
+    return text ? { text } : null;
+  };
 
   return (
-    <DeckGL initialViewState={CITY_VIEW} controller layers={layers} getTooltip={getTooltip}>
-      <Map mapStyle={BASEMAP_STYLE} />
-    </DeckGL>
+    <div className="relative h-full w-full">
+      <DeckGL
+        initialViewState={CITY_VIEW}
+        controller
+        layers={layers}
+        getTooltip={getTooltip}
+        onClick={(info) => setTapped(describe(info))} // 何もないところをタップしたら閉じる
+      >
+        <Map mapStyle={BASEMAP_STYLE} />
+      </DeckGL>
+      <TapInfo text={tapped} onClose={() => setTapped(null)} />
+    </div>
   );
 }
