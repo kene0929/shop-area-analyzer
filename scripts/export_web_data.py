@@ -11,6 +11,7 @@ web/public/data/ に保存します。データを作り直したあとに実行
 - restaurants.json … 飲食店（仮設・移動を除く）
 - population.json  … 250mメッシュの人口
 - traffic.json     … 国道が通るメッシュの交通量
+- traffic_sections.json … 国道の区間ごとの交通量（交通量が多い区間の表に使う）
 - stations.json    … 駅の位置と乗降客数
 - meta.json        … 出典やデータの時点、書き出した日時
 
@@ -27,6 +28,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.analysis.cuisine import CHAINS, MAJOR_GROUPS, MOBILE, OTHER_CHAIN, UNKNOWN
+from src.analysis.population import AGE_COLUMNS
 from src.analysis.restaurants import ALL, ALL_RESTAURANTS, EXCLUDED_FROM_ALL, GRAY, PALETTE
 from src.analysis.stations import WALK_METERS_PER_MINUTE
 from src.data_sources.road_census import CENSUS_YEAR
@@ -95,6 +97,12 @@ def export_traffic() -> dict:
     return table(df, ["mesh_code", "area", "total_24h", "roads_label"])
 
 
+def export_traffic_sections() -> dict:
+    df = pd.read_csv(PROCESSED / "fukuoka_traffic_sections.csv", encoding="utf-8-sig", dtype={"section_id": str})
+    df = df[df["matched_length_m"] > 0]  # 地図に表示できた区間だけ
+    return table(df, ["route_name", "alignment", "start_cross", "end_cross", "up_24h", "down_24h", "total_24h", "status"])
+
+
 def export_stations() -> dict:
     df = pd.read_csv(
         PROCESSED / "fukuoka_stations.csv", encoding="utf-8-sig", dtype={"group_code": str}, keep_default_na=False
@@ -108,6 +116,7 @@ def export_meta() -> dict:
         "exportedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "stationYear": STATION_YEAR,
         "censusYear": CENSUS_YEAR,
+        "ageGroups": [{"column": column, "label": label} for column, label in AGE_COLUMNS.items()],
         "sources": [
             "政府統計の総合窓口（e-Stat）「令和2年国勢調査 5次メッシュ（250mメッシュ）人口及び世帯」を加工して作成",
             "「食品衛生申請等システム」（厚生労働省）オープンデータ「食品等営業許可・届出一覧」（福岡市、2026年10月末現在）を加工して作成",
@@ -125,6 +134,7 @@ def main() -> None:
     write_json("restaurants.json", export_restaurants())
     write_json("population.json", export_population())
     write_json("traffic.json", export_traffic())
+    write_json("traffic_sections.json", export_traffic_sections())
     write_json("stations.json", export_stations())
     write_json("meta.json", export_meta())
 
