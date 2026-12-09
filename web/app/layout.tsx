@@ -17,6 +17,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="font-bold">
               🗺️ 出店エリア分析ツール
             </Link>
+            <Link href="/population/" className="hover:underline">
+              人口・交通量
+            </Link>
             <Link href="/restaurants/" className="hover:underline">
               飲食店マップ
             </Link>

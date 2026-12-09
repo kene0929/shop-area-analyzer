@@ -11,23 +11,13 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import DeckGL from "@deck.gl/react";
 import { PolygonLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import type { PickingInfo } from "@deck.gl/core";
-import { setWorkerUrl } from "maplibre-gl";
 import Map from "react-map-gl/maplibre";
 import { useEffect, useMemo, useState } from "react";
 
 import type { PopulationMesh, Station, TrafficMesh } from "@/lib/data";
 import { colorScaleMax, meshPolygon, valueToColor } from "@/lib/geo";
+import { BASEMAP_STYLE, CITY_VIEW, JAPANESE_TEXT, type ViewState } from "@/lib/map";
 import type { ColorColumn, LocatedShop, RGB } from "@/lib/restaurants";
-
-// MapLibre の Worker（地図タイルを描く裏方の処理）のファイルの場所を教える。
-// ファイルは scripts/copy-maplibre-worker.mjs が public/maplibre/ にコピーしている
-setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-
-/** 背景地図（OpenFreeMap：商用利用OK・登録不要。出典は地図の右下に自動で表示される） */
-const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
-
-/** 福岡市の中心あたり */
-const CITY_VIEW = { latitude: 33.59, longitude: 130.39, zoom: 11, pitch: 0, bearing: 0 };
 
 export type Overlay = "none" | "population" | "traffic";
 
@@ -52,7 +42,7 @@ function zoomForRadius(radiusM: number): number {
 
 export default function RestaurantMap(props: Props) {
   const { shops, colorColumn, colorMap, showChainNames, overlay, population, traffic, station, radiusM } = props;
-  const [viewState, setViewState] = useState(CITY_VIEW);
+  const [viewState, setViewState] = useState<ViewState>(CITY_VIEW);
 
   // 駅を選んだら、駅を中心に拡大する。駅を外したら市全体に戻す
   useEffect(() => {
@@ -124,12 +114,7 @@ export default function RestaurantMap(props: Props) {
         getSize: 12,
         getColor: (s) => colorMap[s.chain] ?? [60, 60, 60],
         getPixelOffset: [0, -14],
-        characterSet: "auto", // 日本語を表示するため、使う文字を自動で集める
-        fontFamily: '"Hiragino Sans", "Meiryo", "Noto Sans JP", sans-serif',
-        fontWeight: "bold",
-        fontSettings: { sdf: true },
-        outlineWidth: 4,
-        outlineColor: [255, 255, 255],
+        ...JAPANESE_TEXT,
       }),
     station &&
       new TextLayer<Station>({
@@ -139,12 +124,7 @@ export default function RestaurantMap(props: Props) {
         getText: (s) => `● ${s.name}駅`,
         getSize: 16,
         getColor: [20, 20, 20],
-        characterSet: "auto",
-        fontFamily: '"Hiragino Sans", "Meiryo", "Noto Sans JP", sans-serif',
-        fontWeight: "bold",
-        fontSettings: { sdf: true },
-        outlineWidth: 4,
-        outlineColor: [255, 255, 255],
+        ...JAPANESE_TEXT,
       }),
   ];
 
@@ -158,7 +138,7 @@ export default function RestaurantMap(props: Props) {
   return (
     <DeckGL
       viewState={viewState}
-      onViewStateChange={({ viewState: v }) => setViewState(v as typeof CITY_VIEW)}
+      onViewStateChange={({ viewState: v }) => setViewState(v as ViewState)}
       controller
       layers={layers}
       getTooltip={getTooltip}
