@@ -227,3 +227,6 @@ __marimo__/
 
 # Raw downloaded data (rebuild with scripts/build_fukuoka_data.py)
 data/raw/
+
+# Web版（Next.js）の lib/ は、Python の lib/ とは別物なので GitHub に上げる
+!web/lib/

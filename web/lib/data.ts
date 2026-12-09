@@ -1,0 +1,128 @@
+/**
+ * データの型と読み込み
+ *
+ * データは Python のスクリプト（scripts/export_web_data.py）が public/data/ に書き出したJSONです。
+ * ファイルは {"columns": [...], "rows": [[...], ...]} の形なので、読み込んだあとで
+ * 「列名: 値」のオブジェクトの配列に直して使います。
+ */
+
+/** 書き出したファイルの形（列名と、値の並び） */
+type Table = { columns: string[]; rows: unknown[][] };
+
+/** 分類の定義（大分類・中分類・チェーンの順番や色）。Python 側が正で、画面は読むだけ */
+export type Taxonomy = {
+  majorGroups: { name: string; categories: string[] }[];
+  chains: Record<string, string[]>; // 中分類 → チェーン名の一覧
+  otherChain: string; // 「その他」
+  unknown: string; // 「不明」
+  all: string; // 「すべて」
+  allRestaurants: string; // 「すべて（飲食店）」
+  excludedFromAll: string[]; // 「すべて（飲食店）」に含めない大分類
+  palette: [number, number, number][];
+  gray: [number, number, number];
+  walkMetersPerMinute: number;
+};
+
+export type Shop = {
+  name: string | null;
+  major: string;
+  category: string;
+  chain: string;
+  area: string | null;
+  lat: number | null; // 緯度・経度がない店もある（地図には出せない）
+  lon: number | null;
+};
+
+export type PopulationMesh = {
+  mesh_code: string;
+  area: string;
+  total: number;
+  age_0_14: number;
+  age_15_64: number;
+  age_65_over: number;
+};
+
+export type TrafficMesh = {
+  mesh_code: string;
+  area: string;
+  total_24h: number;
+  roads_label: string; // 国道ごとの上り・下りの交通量（改行で区切った文字）
+};
+
+/** 国道の区間ごとの交通量（交通量が多い区間の表に使う） */
+export type TrafficSection = {
+  route_name: string;
+  alignment: string; // 1 = 現道、2 = 旧道、3 = バイパスなど
+  start_cross: string | null; // 区間の始まりの交差道路
+  end_cross: string | null; // 区間の終わりの交差道路
+  up_24h: number;
+  down_24h: number;
+  total_24h: number;
+  status: string; // OSMとの照合の方法（交差点で確定、長さから推定など）
+};
+
+export type Station = {
+  name: string;
+  lines: string;
+  passengers: number;
+  passengers_note: string;
+  area: string;
+  lat: number;
+  lon: number;
+};
+
+export type Meta = {
+  exportedAt: string;
+  stationYear: number;
+  censusYear: string;
+  ageGroups: { column: "age_0_14" | "age_15_64" | "age_65_over"; label: string }[];
+  sources: string[];
+};
+
+export type AppData = {
+  taxonomy: Taxonomy;
+  shops: Shop[];
+  population: PopulationMesh[];
+  traffic: TrafficMesh[];
+  trafficSections: TrafficSection[];
+  stations: Station[];
+  meta: Meta;
+};
+
+/** 列名と値の並びを、オブジェクトの配列に直す */
+function toObjects<T>(table: Table): T[] {
+  return table.rows.map((row) => Object.fromEntries(table.columns.map((c, i) => [c, row[i]])) as T);
+}
+
+async function fetchJson<T>(name: string): Promise<T> {
+  const response = await fetch(`/data/${name}`);
+  if (!response.ok) throw new Error(`${name} を読み込めませんでした（${response.status}）`);
+  return response.json() as Promise<T>;
+}
+
+let cache: Promise<AppData> | null = null;
+
+/** すべてのデータを読み込む（1回だけ読み込み、2回目からは同じ結果を使い回す） */
+export function loadAppData(): Promise<AppData> {
+  cache ??= (async () => {
+    const [taxonomy, shops, population, traffic, trafficSections, stations, meta] = await Promise.all([
+      fetchJson<Taxonomy>("taxonomy.json"),
+      fetchJson<Table>("restaurants.json"),
+      fetchJson<Table>("population.json"),
+      fetchJson<Table>("traffic.json"),
+      fetchJson<Table>("traffic_sections.json"),
+      fetchJson<Table>("stations.json"),
+      fetchJson<Meta>("meta.json"),
+    ]);
+    return {
+      taxonomy,
+      shops: toObjects<Shop>(shops),
+      population: toObjects<PopulationMesh>(population),
+      traffic: toObjects<TrafficMesh>(traffic),
+      trafficSections: toObjects<TrafficSection>(trafficSections),
+      stations: toObjects<Station>(stations),
+      meta,
+    };
+  })();
+  return cache;
+}
