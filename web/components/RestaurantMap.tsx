@@ -18,6 +18,7 @@ import type { PopulationMesh, Station, TrafficMesh } from "@/lib/data";
 import { colorScaleMax, meshPolygon, valueToColor } from "@/lib/geo";
 import { BASEMAP_STYLE, CITY_VIEW, JAPANESE_TEXT, type ViewState } from "@/lib/map";
 import type { ColorColumn, LocatedShop, RGB } from "@/lib/restaurants";
+import TapInfo from "./TapInfo";
 
 export type Overlay = "none" | "population" | "traffic";
 
@@ -43,6 +44,7 @@ function zoomForRadius(radiusM: number): number {
 export default function RestaurantMap(props: Props) {
   const { shops, colorColumn, colorMap, showChainNames, overlay, population, traffic, station, radiusM } = props;
   const [viewState, setViewState] = useState<ViewState>(CITY_VIEW);
+  const [tapped, setTapped] = useState<string | null>(null); // タップした店の説明
 
   // 駅を選んだら、駅を中心に拡大する。駅を外したら市全体に戻す
   useEffect(() => {
@@ -128,22 +130,30 @@ export default function RestaurantMap(props: Props) {
       }),
   ];
 
-  /** マウスを乗せた店の説明 */
-  const getTooltip = ({ object, layer }: PickingInfo) => {
+  /** 店の説明（マウスを乗せたとき・タップしたときに表示する） */
+  const describe = ({ object, layer }: PickingInfo): string | null => {
     if (!object || layer?.id !== "shops") return null;
     const s = object as LocatedShop;
-    return { text: `${s.name ?? "（店名なし）"}\n${s.major} ＞ ${s.category} ＞ ${s.chain}\n${s.area ?? ""}` };
+    return `${s.name ?? "（店名なし）"}\n${s.major} ＞ ${s.category} ＞ ${s.chain}\n${s.area ?? ""}`;
+  };
+  const getTooltip = (info: PickingInfo) => {
+    const text = describe(info);
+    return text ? { text } : null;
   };
 
   return (
-    <DeckGL
-      viewState={viewState}
-      onViewStateChange={({ viewState: v }) => setViewState(v as ViewState)}
-      controller
-      layers={layers}
-      getTooltip={getTooltip}
-    >
-      <Map mapStyle={BASEMAP_STYLE} />
-    </DeckGL>
+    <div className="relative h-full w-full">
+      <DeckGL
+        viewState={viewState}
+        onViewStateChange={({ viewState: v }) => setViewState(v as ViewState)}
+        controller
+        layers={layers}
+        getTooltip={getTooltip}
+        onClick={(info) => setTapped(describe(info))} // 何もないところをタップしたら閉じる
+      >
+        <Map mapStyle={BASEMAP_STYLE} />
+      </DeckGL>
+      <TapInfo text={tapped} onClose={() => setTapped(null)} />
+    </div>
   );
 }
