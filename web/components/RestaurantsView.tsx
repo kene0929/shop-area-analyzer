@@ -35,6 +35,7 @@ import {
   shopsNearStation,
   type RGB,
 } from "@/lib/restaurants";
+import FilterPanel from "./FilterPanel";
 import type { Overlay } from "./RestaurantMap";
 
 // 地図はブラウザの中だけで読み込む（読み込むときに window を使うライブラリのため）
@@ -121,7 +122,9 @@ export default function RestaurantsView() {
   return (
     <div className="flex flex-col gap-4 lg:flex-row">
       {/* --- 操作パネル --- */}
-      <aside className="flex w-full shrink-0 flex-col gap-3 lg:w-64">
+      <FilterPanel
+        summary={[title, view.station ? `${view.station.name}駅 徒歩${minutes}分` : ""].filter(Boolean).join(" ／ ")}
+      >
         <Field label="大分類">
           <select
             className="select"
@@ -187,7 +190,7 @@ export default function RestaurantsView() {
         <p className="text-xs text-neutral-500">
           徒歩1分＝80m（不動産広告のルール）として、駅からの直線距離で計算しています。
         </p>
-      </aside>
+      </FilterPanel>
 
       {/* --- 地図とグラフ --- */}
       <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -220,7 +223,7 @@ export default function RestaurantsView() {
         <div className="flex flex-col gap-4 xl:flex-row">
           <section className="flex min-w-0 flex-[3] flex-col gap-2">
             <h2 className="text-lg font-bold">飲食店マップ（{title}）</h2>
-            <div className="relative h-[520px] overflow-hidden rounded-lg border border-neutral-200">
+            <div className="relative h-[420px] overflow-hidden rounded-lg border border-neutral-200 lg:h-[520px]">
               <RestaurantMap
                 shops={view.located}
                 colorColumn={view.colorColumn}
@@ -320,7 +323,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div className="text-xs text-neutral-500">{label}</div>
-      <div className="text-2xl font-semibold">{value}</div>
+      <div className="text-lg font-semibold sm:text-2xl">{value}</div>
     </div>
   );
 }
@@ -384,7 +387,14 @@ function StackedBars({
 
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} layout="vertical" margin={CHART_MARGIN} onMouseMove={handleMouseMove}>
+      <BarChart
+        data={data}
+        layout="vertical"
+        margin={CHART_MARGIN}
+        onMouseMove={handleMouseMove}
+        onClick={handleMouseMove} // スマホでタップしたときも、吹き出しを棒のすぐ下に出す
+        onTouchMove={handleMouseMove}
+      >
         <XAxis type="number" tick={{ fontSize: 11 }} height={X_AXIS_HEIGHT} />
         <YAxis type="category" dataKey={categoryKey} width={Y_AXIS_WIDTH} tick={{ fontSize: 11 }} interval={0} />
         <Tooltip

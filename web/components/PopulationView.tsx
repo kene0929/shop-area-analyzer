@@ -14,6 +14,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { AppData, Meta } from "@/lib/data";
 import { loadAppData } from "@/lib/data";
 import { COLOR_STOPS, colorScaleMax } from "@/lib/geo";
+import FilterPanel from "./FilterPanel";
 import type { MeshCell } from "./MeshMap";
 
 // 地図はブラウザの中だけで読み込む（読み込むときに window を使うライブラリのため）
@@ -81,7 +82,7 @@ export default function PopulationView() {
   return (
     <div className="flex flex-col gap-4 lg:flex-row">
       {/* --- 操作パネル --- */}
-      <aside className="flex w-full shrink-0 flex-col gap-3 lg:w-56">
+      <FilterPanel summary={dataType === "population" ? `人口（${ageLabel}）` : "交通量（国道）"}>
         <fieldset className="flex flex-col gap-1 text-sm">
           <legend className="mb-1 text-neutral-600 dark:text-neutral-300">地図に表示するデータ</legend>
           <Radio name="type" checked={dataType === "population"} onChange={() => setDataType("population")}>
@@ -104,7 +105,7 @@ export default function PopulationView() {
             ))}
           </fieldset>
         )}
-      </aside>
+      </FilterPanel>
 
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         {dataType === "population" ? (
@@ -137,7 +138,7 @@ export default function PopulationView() {
             <h2 className="text-lg font-bold">
               {dataType === "population" ? `人口マップ（${ageLabel}）` : "交通量マップ（国道・24時間 上下合計）"}
             </h2>
-            <div className="relative h-[520px] overflow-hidden rounded-lg border border-neutral-200">
+            <div className="relative h-[420px] overflow-hidden rounded-lg border border-neutral-200 lg:h-[520px]">
               <MeshMap cells={cells} population={data.population} />
             </div>
             <GradientLegend
@@ -280,7 +281,7 @@ function Metric({ label, value, note }: { label: string; value: string; note?: s
         {label}
         {note && <span className="ml-1 cursor-help">ⓘ</span>}
       </div>
-      <div className="text-2xl font-semibold">{value}</div>
+      <div className="text-lg font-semibold sm:text-2xl">{value}</div>
     </div>
   );
 }
