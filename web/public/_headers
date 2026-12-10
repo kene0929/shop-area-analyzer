@@ -9,6 +9,8 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 # データ（JSON）：1時間はブラウザに保存したものを使う（データの更新は月1回程度のため）
+#   ※画面は meta.json を毎回確認し、ほかのファイルは「?v=書き出した日時」を付けて読む（web/lib/data.ts）。
+#     データを更新するとURLが変わるので、1時間待たずに新しいデータが使われる
 /data/*
   Cache-Control: public, max-age=3600
 

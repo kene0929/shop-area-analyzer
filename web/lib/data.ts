@@ -116,8 +116,18 @@ function toObjects<T>(table: Table): T[] {
   return table.rows.map((row) => Object.fromEntries(table.columns.map((c, i) => [c, row[i]])) as T);
 }
 
-async function fetchJson<T>(name: string): Promise<T> {
-  const response = await fetch(`/data/${name}`);
+/**
+ * JSONを読み込む
+ *
+ * version を付けると「/data/xxx.json?v=書き出した日時」の形で読む。
+ * データ（JSON）はブラウザに1時間保存される設定（public/_headers）なので、URLが同じだと
+ * データを更新しても古いものが使われ、新しい画面と古いデータが混ざって表示が壊れることがある。
+ * 書き出した日時をURLに入れると、データを更新したときだけURLが変わり、すぐ新しいデータが読まれる。
+ */
+async function fetchJson<T>(name: string, options: { version?: string; revalidate?: boolean } = {}): Promise<T> {
+  const query = options.version ? `?v=${encodeURIComponent(options.version)}` : "";
+  // revalidate：保存してあるものを使う前に、サーバーに「変わっていないか」を毎回確認する
+  const response = await fetch(`/data/${name}${query}`, options.revalidate ? { cache: "no-cache" } : undefined);
   if (!response.ok) throw new Error(`${name} を読み込めませんでした（${response.status}）`);
   return response.json() as Promise<T>;
 }
@@ -127,14 +137,16 @@ let cache: Promise<AppData> | null = null;
 /** すべてのデータを読み込む（1回だけ読み込み、2回目からは同じ結果を使い回す） */
 export function loadAppData(): Promise<AppData> {
   cache ??= (async () => {
-    const [taxonomy, shops, population, traffic, trafficSections, stations, meta] = await Promise.all([
-      fetchJson<Taxonomy>("taxonomy.json"),
-      fetchJson<Table>("restaurants.json"),
-      fetchJson<Table>("population.json"),
-      fetchJson<Table>("traffic.json"),
-      fetchJson<Table>("traffic_sections.json"),
-      fetchJson<Table>("stations.json"),
-      fetchJson<Meta>("meta.json"),
+    // まず meta.json（小さいファイル）を毎回確認して最新を読み、その「書き出した日時」を目印にして残りを読む
+    const meta = await fetchJson<Meta>("meta.json", { revalidate: true });
+    const version = meta.exportedAt;
+    const [taxonomy, shops, population, traffic, trafficSections, stations] = await Promise.all([
+      fetchJson<Taxonomy>("taxonomy.json", { version }),
+      fetchJson<Table>("restaurants.json", { version }),
+      fetchJson<Table>("population.json", { version }),
+      fetchJson<Table>("traffic.json", { version }),
+      fetchJson<Table>("traffic_sections.json", { version }),
+      fetchJson<Table>("stations.json", { version }),
     ]);
     return {
       taxonomy,
