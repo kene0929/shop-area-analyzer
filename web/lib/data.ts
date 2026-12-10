@@ -40,7 +40,23 @@ export type PopulationMesh = {
   age_0_14: number;
   age_15_64: number;
   age_65_over: number;
+  // 世帯（どれも一般世帯の数。割合は households で割って出す）
+  households: number; // 一般世帯数
+  hh_single: number; // 一人暮らしの世帯
+  hh_young_single: number; // 20代の一人暮らし（世帯主が20〜29歳の1人世帯）
+  hh_nuclear: number; // 核家族の世帯
+  hh_child_under6: number; // 6歳未満の子どもがいる世帯
+  hh_with_65_over: number; // 65歳以上の人がいる世帯
+  hh_elderly_single: number; // 65歳以上の一人暮らし
 };
+
+export type HouseholdColumn =
+  | "hh_single"
+  | "hh_young_single"
+  | "hh_nuclear"
+  | "hh_child_under6"
+  | "hh_with_65_over"
+  | "hh_elderly_single";
 
 export type TrafficMesh = {
   mesh_code: string;
@@ -81,6 +97,7 @@ export type Meta = {
   stationYear: number;
   censusYear: string;
   ageGroups: { column: "age_0_14" | "age_15_64" | "age_65_over"; label: string }[];
+  householdGroups: { column: HouseholdColumn; label: string }[];
   sources: string[];
 };
 
