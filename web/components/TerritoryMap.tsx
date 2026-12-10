@@ -3,8 +3,8 @@
 /**
  * コンビニ3社の陣取りマップ（ランキングページ用）
  *
- * 250mのマスを「一番近いコンビニの会社の色」で塗る。近いほど濃く、遠いほど薄くし、
- * 徒歩10分（800m）より遠いマスは灰色にする（コンビニ砂漠）。
+ * 1km四方のマスを「そのマスに一番店舗が多い会社の色」で塗る。3社の合計が多いマスほど濃くする。
+ * 1位が並んだマスは灰色、3社の店がないマスは枠だけにする。
  *
  * ※地図ライブラリは読み込むときにブラウザの機能を使うので、RankingsView から
  *   next/dynamic（ssr: false）でブラウザの中だけで読み込む
@@ -19,7 +19,7 @@ import { useMemo, useState } from "react";
 
 import { meshPolygon } from "@/lib/geo";
 import { BASEMAP_STYLE, CITY_VIEW } from "@/lib/map";
-import { CONVENIENCE_CHAINS, DESERT_M, type TerritoryCell } from "@/lib/rankings";
+import { CONVENIENCE_CHAINS, NONE, TIE, type TerritoryCell } from "@/lib/rankings";
 import type { LocatedShop, RGB } from "@/lib/restaurants";
 import TapInfo from "./TapInfo";
 
@@ -29,13 +29,13 @@ type Props = {
   showStores: boolean;
 };
 
-const GRAY: RGB = [160, 160, 160];
-const colorOf = (chain: string): RGB => CONVENIENCE_CHAINS.find((c) => c.name === chain)?.color ?? GRAY;
+const TIE_COLOR: RGB = [140, 140, 140];
+const colorOf = (chain: string): RGB => CONVENIENCE_CHAINS.find((c) => c.name === chain)?.color ?? TIE_COLOR;
 
-/** 近いほど濃く（不透明に）する */
-function alphaFor(distance: number): number {
-  if (distance > DESERT_M) return 90;
-  return Math.round(200 - (distance / DESERT_M) * 110); // 0m で 200、800m で 90
+/** 3社の合計が多いマスほど濃く（不透明に）する */
+function alphaFor(total: number): number {
+  if (total === 0) return 0;
+  return Math.min(80 + total * 30, 220); // 1店で110、5店以上で220
 }
 
 export default function TerritoryMap({ cells, stores, showStores }: Props) {
@@ -43,10 +43,11 @@ export default function TerritoryMap({ cells, stores, showStores }: Props) {
 
   const polygons = useMemo(
     () =>
-      cells.map((c) => {
-        const color = c.distanceM > DESERT_M ? GRAY : colorOf(c.chain);
-        return { ...c, polygon: meshPolygon(c.mesh_code), color: [...color, alphaFor(c.distanceM)] };
-      }),
+      cells.map((c) => ({
+        ...c,
+        polygon: meshPolygon(c.mesh_code),
+        color: [...colorOf(c.winner), alphaFor(c.total)],
+      })),
     [cells],
   );
 
@@ -56,7 +57,7 @@ export default function TerritoryMap({ cells, stores, showStores }: Props) {
       data: polygons,
       getPolygon: (d) => d.polygon,
       getFillColor: (d) => d.color,
-      getLineColor: [255, 255, 255, 60],
+      getLineColor: [120, 120, 120, 80],
       lineWidthMinPixels: 0.5,
       pickable: true,
       autoHighlight: true,
@@ -86,12 +87,12 @@ export default function TerritoryMap({ cells, stores, showStores }: Props) {
     }
     if (layer?.id === "territory") {
       const c = object as TerritoryCell;
-      const minutes = Math.ceil(c.distanceM / 80);
+      const head = c.winner === NONE ? "3社の店なし" : c.winner === TIE ? "1位が同数" : `1位：${c.winner}`;
       return [
-        c.area,
-        `一番近いコンビニ：${c.chain}`,
-        `${c.storeName ?? ""}`,
-        `直線で約${Math.round(c.distanceM).toLocaleString()}m（徒歩${minutes}分くらい）`,
+        `${c.area}（1km四方）`,
+        head,
+        ...CONVENIENCE_CHAINS.map((ch) => `${ch.name}：${c.counts[ch.name]} 店`),
+        `合計：${c.total} 店`,
         `このマスの人口：${c.population.toLocaleString()} 人`,
       ].join("\n");
     }

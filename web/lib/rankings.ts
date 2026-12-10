@@ -1,13 +1,13 @@
 /**
  * ランキングページの計算
  *
- * 1. コンビニ3社の陣取りマップ：250mのマスごとに、一番近いコンビニがどの会社かを調べる
+ * 1. コンビニ3社の陣取りマップ：1km四方のマスごとに3社の店舗数を数え、一番多い会社を調べる
  * 2. ランチ難民駅ランキング：駅の乗降客数を、徒歩圏の飲食店の数で割る（1店あたりの乗降客数）
  *
  * どちらも大手チェーンの名前と乗降客数だけで計算できるので、ジャンル不明の店の影響をほとんど受けない。
  */
 import type { PopulationMesh, Shop, Station, Taxonomy } from "./data";
-import { distanceM, meshCenter } from "./geo";
+import { distanceM, meshCode1km } from "./geo";
 import { locatedOnly, type LocatedShop, type RGB } from "./restaurants";
 
 // ---------------------------------------------------------------------------
@@ -21,16 +21,18 @@ export const CONVENIENCE_CHAINS: { name: string; short: string; color: RGB }[] =
   { name: "ローソン", short: "ローソン", color: [0, 104, 183] },
 ];
 
-/** これより遠いマスは「コンビニ砂漠」として薄く表示する（徒歩10分 = 800m） */
-export const DESERT_M = 800;
+/** 1位の会社が2社以上並んだマス */
+export const TIE = "同数";
+/** コンビニ3社が1店もないマス */
+export const NONE = "なし";
 
 export type TerritoryCell = {
-  mesh_code: string;
+  mesh_code: string; // 3次メッシュ（約1km四方）
   area: string;
   population: number;
-  chain: string; // 一番近いコンビニの会社
-  distanceM: number; // そのコンビニまでの直線距離
-  storeName: string | null;
+  counts: Record<string, number>; // 会社名 → このマスの店舗数
+  total: number; // 3社の合計
+  winner: string; // 一番店舗数が多い会社（TIE・NONE のこともある）
 };
 
 /** コンビニ3社の店だけ（位置がある店） */
@@ -39,42 +41,58 @@ export function convenienceStores(shops: Shop[]): LocatedShop[] {
   return locatedOnly(shops).filter((s) => names.includes(s.chain));
 }
 
-/** マスごとに、一番近いコンビニ（3社のどれか）を探す */
+/**
+ * 1km四方のマスごとに、3社の店舗数を数えて、一番多い会社を決める
+ *
+ * マスは、人が住んでいる250mメッシュを1kmにまとめたものと、コンビニがあるマスを合わせたもの。
+ * 区の名前は、そのマスの中で一番人口が多い250mメッシュの区を使う。
+ */
 export function territoryCells(population: PopulationMesh[], stores: LocatedShop[]): TerritoryCell[] {
-  return population.map((m) => {
-    const [lon, lat] = meshCenter(m.mesh_code);
-    let nearest: LocatedShop | null = null;
-    let best = Infinity;
-    for (const s of stores) {
-      const d = distanceM(lat, lon, s.lat, s.lon);
-      if (d < best) {
-        best = d;
-        nearest = s;
-      }
+  const cells = new Map<string, TerritoryCell>();
+  const areaPopulation = new Map<string, number>(); // 区の名前を決めた250mメッシュの人口
+  const cellOf = (code: string, area: string) => {
+    let cell = cells.get(code);
+    if (!cell) {
+      const counts = Object.fromEntries(CONVENIENCE_CHAINS.map((c) => [c.name, 0]));
+      cell = { mesh_code: code, area, population: 0, counts, total: 0, winner: NONE };
+      cells.set(code, cell);
     }
-    return {
-      mesh_code: m.mesh_code,
-      area: m.area,
-      population: m.total,
-      chain: nearest?.chain ?? "",
-      distanceM: best,
-      storeName: nearest?.name ?? null,
-    };
+    return cell;
+  };
+
+  for (const m of population) {
+    const code = m.mesh_code.slice(0, 8);
+    const cell = cellOf(code, m.area);
+    cell.population += m.total;
+    if (m.total > (areaPopulation.get(code) ?? -1)) {
+      cell.area = m.area;
+      areaPopulation.set(code, m.total);
+    }
+  }
+  for (const s of stores) {
+    const cell = cellOf(meshCode1km(s.lat, s.lon), s.area ?? "");
+    cell.counts[s.chain] += 1;
+    cell.total += 1;
+  }
+
+  return [...cells.values()].map((cell) => {
+    const best = Math.max(...Object.values(cell.counts));
+    const leaders = CONVENIENCE_CHAINS.filter((c) => cell.counts[c.name] === best);
+    const winner = best === 0 ? NONE : leaders.length > 1 ? TIE : leaders[0].name;
+    return { ...cell, winner };
   });
 }
 
-/** 会社ごとの集計（店の数、陣地のマスの数、陣地に住む人口とその割合） */
+/** 会社ごとの集計（店の数と、1位になったマスの数） */
 export function territorySummary(cells: TerritoryCell[], stores: LocatedShop[]) {
-  const totalPopulation = cells.reduce((sum, c) => sum + c.population, 0);
+  const withStores = cells.filter((c) => c.total > 0).length;
   return CONVENIENCE_CHAINS.map((chain) => {
-    const mine = cells.filter((c) => c.chain === chain.name);
-    const population = mine.reduce((sum, c) => sum + c.population, 0);
+    const won = cells.filter((c) => c.winner === chain.name).length;
     return {
       ...chain,
       stores: stores.filter((s) => s.chain === chain.name).length,
-      cells: mine.length,
-      population,
-      share: totalPopulation > 0 ? population / totalPopulation : 0,
+      cells: won,
+      share: withStores > 0 ? won / withStores : 0, // コンビニがあるマスのうち、1位になったマスの割合
     };
   });
 }
@@ -92,6 +110,24 @@ export function territorySummary(cells: TerritoryCell[], stores: LocatedShop[]) 
 export function restaurantsForRanking(t: Taxonomy, shops: Shop[]): LocatedShop[] {
   const majors = t.majorGroups.map((g) => g.name).filter((m) => m !== "小売・施設");
   return locatedOnly(shops).filter((s) => majors.includes(s.major));
+}
+
+/**
+ * 路線名から鉄道会社を判定する（路線名は「JR鹿児島線」「地下鉄空港線」「西鉄貝塚線」のように会社名で始まる）
+ * JR西日本（山陽新幹線・博多南線）とJR九州は別の会社として数える
+ */
+function operatorOf(line: string): string {
+  if (line.startsWith("JR西日本")) return "JR西日本";
+  if (line.startsWith("JR")) return "JR九州";
+  if (line.startsWith("地下鉄")) return "福岡市地下鉄";
+  if (line.startsWith("西鉄")) return "西鉄";
+  return line;
+}
+
+/** 駅の路線の一覧と、乗降客数を合計した鉄道会社の一覧 */
+export function stationLines(station: Station): { lines: string[]; operators: string[] } {
+  const lines = station.lines.split("・");
+  return { lines, operators: [...new Set(lines.map(operatorOf))] };
 }
 
 export type LunchRow = Station & {

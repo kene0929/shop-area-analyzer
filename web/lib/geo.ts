@@ -33,6 +33,22 @@ export function meshCenter(code: string): [number, number] {
   return [lon, lat];
 }
 
+/**
+ * 緯度・経度から、その場所を含む3次メッシュ（約1km四方、8桁）のコードを返す
+ * meshCenter の逆の計算（1次：緯度40分×経度1度 → 2次：8等分 → 3次：さらに10等分）
+ */
+export function meshCode1km(lat: number, lon: number): string {
+  const y = lat * 1.5;
+  const x = lon - 100;
+  const p = Math.floor(y);
+  const u = Math.floor(x);
+  const q = Math.floor((y - p) * 8);
+  const v = Math.floor((x - u) * 8);
+  const r = Math.floor(((y - p) * 8 - q) * 10);
+  const w = Math.floor(((x - u) * 8 - v) * 10);
+  return `${p}${u}${q}${v}${r}${w}`;
+}
+
 /** メッシュの四角形の4つの角（[経度, 緯度] の配列） */
 export function meshPolygon(code: string): [number, number][] {
   const [lon, lat] = meshCenter(code);
