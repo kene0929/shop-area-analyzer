@@ -130,6 +130,18 @@ export function stationLines(station: Station): { lines: string[]; operators: st
   return { lines, operators: [...new Set(lines.map(operatorOf))] };
 }
 
+/**
+ * 「市境の駅」と判定する割合（Python 側 src/analysis/stations.py の BORDER_SHARE と同じ値。説明文に使う）
+ * 判定そのものは Python 側で済ませ、結果を stations.json の border_5 / border_10 / border_15 に入れている
+ */
+export const BORDER_SHARE = 0.15;
+
+/** 駅の徒歩◯分圏が大きくかかる、福岡市以外の市町村（なければ空の配列） */
+export function borderTowns(station: Station, minutes: number): string[] {
+  const value = minutes <= 5 ? station.border_5 : minutes <= 10 ? station.border_10 : station.border_15;
+  return value ? value.split("・") : [];
+}
+
 export type LunchRow = Station & {
   restaurants: number; // 徒歩圏の飲食店の数
   perShop: number; // 1店あたりの乗降客数（多いほど、お昼に店が混みやすい＝ランチ難民になりやすい）

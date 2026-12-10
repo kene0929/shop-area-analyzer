@@ -69,6 +69,11 @@ export type Station = {
   area: string;
   lat: number;
   lon: number;
+  // 徒歩5・10・15分圏が大きくかかる、福岡市以外の市町村（「・」区切り。かからなければ空文字）
+  // 市外の店はデータにないので、この駅は徒歩圏の店の数が少なく出る
+  border_5: string;
+  border_10: string;
+  border_15: string;
 };
 
 export type Meta = {

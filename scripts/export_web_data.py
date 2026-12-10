@@ -108,7 +108,7 @@ def export_stations() -> dict:
         PROCESSED / "fukuoka_stations.csv", encoding="utf-8-sig", dtype={"group_code": str}, keep_default_na=False
     )
     df[["lat", "lon"]] = df[["lat", "lon"]].round(COORD_DIGITS)
-    return table(df, ["name", "lines", "passengers", "passengers_note", "area", "lat", "lon"])
+    return table(df, ["name", "lines", "passengers", "passengers_note", "area", "lat", "lon", "border_5", "border_10", "border_15"])
 
 
 def export_meta() -> dict:

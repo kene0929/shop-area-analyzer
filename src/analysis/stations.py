@@ -54,3 +54,36 @@ def count_shops_by_station_and_group(
         counts = shops.loc[near, group_column].value_counts()
         rows.append({"shop_count": int(near.sum()), **{g: int(counts.get(g, 0)) for g in groups}})
     return pd.concat([stations.reset_index(drop=True), pd.DataFrame(rows)], axis=1)
+
+
+# ---------------------------------------------------------------------------
+# 徒歩圏が市の外にかかる駅（市外の店はデータにないので、店の数が少なく出る）
+# ---------------------------------------------------------------------------
+BORDER_SHARE = 0.15  # 徒歩圏に住む人のうち、この割合以上が隣の市町村にかかるマスに住んでいたら「市の境の駅」とする
+
+
+def border_towns(
+    station: pd.Series,
+    meshes: pd.DataFrame,
+    mesh_towns: dict[str, set[str]],
+    minutes: int,
+) -> list[str]:
+    """駅の徒歩圏が大きくかかっている、福岡市以外の市町村の名前を返す（多い順）
+
+    station    : 駅（lat, lon 列）
+    meshes     : 人が住んでいる250mメッシュ（mesh_code, total, lat, lon 列）。市の外のメッシュも含める
+    mesh_towns : 3次メッシュ（8桁）→ そのマスにかかる、福岡市以外の市町村名の集合
+    minutes    : 徒歩◯分
+
+    ⚠️ 市町村の判定は3次メッシュ（約1km四方）単位なので、市の境にかかるマスの人は
+       全員を「隣の市町村にかかる人」として数える（多めに判定する）。
+    """
+    near = meshes[distance_m(station["lat"], station["lon"], meshes["lat"], meshes["lon"]) <= walk_radius_m(minutes)]
+    total = near["total"].sum()
+    if total == 0:
+        return []
+    touching: dict[str, int] = {}
+    for code, people in zip(near["mesh_code"], near["total"]):
+        for town in mesh_towns.get(code[:8], set()):
+            touching[town] = touching.get(town, 0) + people
+    return [town for town, people in sorted(touching.items(), key=lambda t: -t[1]) if people / total >= BORDER_SHARE]
