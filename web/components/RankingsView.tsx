@@ -19,6 +19,8 @@ import {
   lunchRanking,
   restaurantsForRanking,
   stationLines,
+  BORDER_SHARE,
+  borderTowns,
   type LunchRow,
   territoryCells,
   territorySummary,
@@ -264,7 +266,7 @@ function LunchRanking({ data }: { data: AppData }) {
               <tr key={r.name} className="border-t border-neutral-100 dark:border-neutral-800">
                 <td className="p-2 text-right font-semibold">{i + 1}</td>
                 <td className="p-2">
-                  <StationName row={r} />
+                  <StationName row={r} minutes={minutes} />
                 </td>
                 <td className="p-2 text-right">{r.passengers.toLocaleString()}</td>
                 <td className="p-2 text-right">{r.restaurants.toLocaleString()} 店</td>
@@ -286,6 +288,7 @@ function LunchRanking({ data }: { data: AppData }) {
       </div>
       <p className="text-xs text-neutral-500">
         全{rows.length}駅を表示しています（表の中をスクロールできます）。列の見出しを押すとその列で並べ替え、もう一度押すと逆順になります。
+        「市境の駅」は、徒歩{minutes}分圏が福岡市の外にかかっている駅です。市外の店はデータに入っていないため、飲食店の数が少なく出て、ランチ難民駅の順位が上に出やすくなっています。
         データの出典と数え方は、ページの一番下にまとめています。
       </p>
     </section>
@@ -296,8 +299,9 @@ function LunchRanking({ data }: { data: AppData }) {
  * 駅名と、乗降客数を合計した路線
  * 2社以上の乗り換え駅は「◯社の合計」の印を付ける（乗り換える人が両方の会社で数えられ、多めに出やすいため）
  */
-function StationName({ row }: { row: LunchRow }) {
+function StationName({ row, minutes }: { row: LunchRow; minutes: number }) {
   const { lines, operators } = stationLines(row);
+  const border = borderTowns(row, minutes);
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex flex-wrap items-center gap-x-2">
@@ -308,6 +312,14 @@ function StationName({ row }: { row: LunchRow }) {
             title={`${operators.join("・")}の乗降客数の合計`}
           >
             乗り換え駅：{operators.length}社の合計
+          </span>
+        )}
+        {border.length > 0 && (
+          <span
+            className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800 dark:bg-violet-900 dark:text-violet-100"
+            title={`徒歩${minutes}分圏が${border.join("・")}にかかっています。福岡市外の店は数えていません`}
+          >
+            市境の駅：{border.join("・")}の店は数えていない
           </span>
         )}
       </div>
@@ -394,6 +406,11 @@ function Sources({ data }: { data: AppData }) {
           <li>
             2社以上の乗り換え駅（表で「乗り換え駅：◯社の合計」と書いた駅）は、駅の外に出ずに別の会社の電車へ乗り換える人も、両方の会社で1人ずつ数えられることがあります。
             そのため、実際に駅の外に出る人の数より多めになり、ランチ難民駅の順位が上に出やすくなります。
+          </li>
+          <li>
+            飲食店のデータは福岡市の分だけです。徒歩圏が隣の市町村にかかる駅（表で「市境の駅」と書いた駅）は、市外の店を数えていないため、飲食店の数が実際より少なく出ます。
+            「市境の駅」は、徒歩圏に住む人の{Math.round(BORDER_SHARE * 100)}%以上が、隣の市町村にかかる約1km四方のマス（総務省の標準地域メッシュの3次メッシュ）に住んでいる駅です。
+            判定には、e-Stat「令和2年国勢調査 250mメッシュ人口」と「市区町村別メッシュ・コード一覧」を使っています。
           </li>
           <li>
             乗降客数は鉄道会社ごとに数え方が違うため、会社をまたいだ比較は目安です。JR九州は乗降客数の上位300駅以外を公開していませんが、このランキングの{data.stations.length}駅は、すべて乗降客数が公開されている駅です。
