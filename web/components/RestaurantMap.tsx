@@ -14,13 +14,14 @@ import type { PickingInfo } from "@deck.gl/core";
 import Map from "react-map-gl/maplibre";
 import { useEffect, useMemo, useState } from "react";
 
-import type { PopulationMesh, Station, TrafficMesh } from "@/lib/data";
+import type { HouseholdColumn, PopulationMesh, Station, TrafficMesh } from "@/lib/data";
 import { colorScaleMax, meshPolygon, valueToColor } from "@/lib/geo";
+import { householdMeshes, householdShare } from "@/lib/households";
 import { BASEMAP_STYLE, CITY_VIEW, JAPANESE_TEXT, type ViewState } from "@/lib/map";
 import type { ColorColumn, LocatedShop, RGB } from "@/lib/restaurants";
 import TapInfo from "./TapInfo";
 
-export type Overlay = "none" | "population" | "traffic";
+export type Overlay = "none" | "population" | "households" | "traffic";
 
 type Props = {
   shops: LocatedShop[];
@@ -29,6 +30,7 @@ type Props = {
   showChainNames: boolean;
   overlay: Overlay;
   population: PopulationMesh[];
+  householdColumn: HouseholdColumn; // overlay が "households" のときに色分けする世帯の種類
   traffic: TrafficMesh[];
   station: Station | null;
   radiusM: number;
@@ -42,7 +44,8 @@ function zoomForRadius(radiusM: number): number {
 }
 
 export default function RestaurantMap(props: Props) {
-  const { shops, colorColumn, colorMap, showChainNames, overlay, population, traffic, station, radiusM } = props;
+  const { shops, colorColumn, colorMap, showChainNames, overlay, population, householdColumn, traffic, station, radiusM } =
+    props;
   const [viewState, setViewState] = useState<ViewState>(CITY_VIEW);
   const [tapped, setTapped] = useState<string | null>(null); // タップした店の説明
 
@@ -60,6 +63,14 @@ export default function RestaurantMap(props: Props) {
     const max = colorScaleMax(population.map((m) => m.total));
     return population.map((m) => ({ polygon: meshPolygon(m.mesh_code), color: valueToColor(m.total, max) }));
   }, [population]);
+  const householdPolygons = useMemo(() => {
+    const meshes = householdMeshes(population);
+    const max = colorScaleMax(meshes.map((m) => householdShare(m, householdColumn)));
+    return meshes.map((m) => ({
+      polygon: meshPolygon(m.mesh_code),
+      color: valueToColor(householdShare(m, householdColumn), max),
+    }));
+  }, [population, householdColumn]);
   const trafficPolygons = useMemo(() => {
     const max = colorScaleMax(traffic.map((m) => m.total_24h));
     return traffic.map((m) => ({ polygon: meshPolygon(m.mesh_code), color: valueToColor(m.total_24h, max) }));
@@ -74,8 +85,9 @@ export default function RestaurantMap(props: Props) {
   const layers = [
     overlay !== "none" &&
       new PolygonLayer({
-        id: `overlay-${overlay}`,
-        data: overlay === "population" ? populationPolygons : trafficPolygons,
+        id: `overlay-${overlay}-${overlay === "households" ? householdColumn : ""}`,
+        data:
+          overlay === "population" ? populationPolygons : overlay === "households" ? householdPolygons : trafficPolygons,
         getPolygon: (d) => d.polygon,
         getFillColor: (d) => d.color,
         getLineColor: [255, 255, 255, 60],

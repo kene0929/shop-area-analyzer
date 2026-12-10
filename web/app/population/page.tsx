@@ -3,13 +3,13 @@ import type { Metadata } from "next";
 import PopulationView from "@/components/PopulationView";
 
 export const metadata: Metadata = {
-  title: "人口・交通量（福岡市）",
+  title: "人口・世帯・交通量（福岡市）",
 };
 
 export default function PopulationPage() {
   return (
     <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-4">
-      <h1 className="text-2xl font-bold">👥 人口・交通量（福岡市）</h1>
+      <h1 className="text-2xl font-bold">👥 人口・世帯・交通量（福岡市）</h1>
       <p className="text-xs text-neutral-500">
         出典：政府統計の総合窓口（e-Stat）「令和2年国勢調査 250mメッシュ 人口及び世帯」、
         「令和3年度 全国道路・街路交通情勢調査 一般交通量調査 箇所別基本表」（国土交通省）を加工して作成。

@@ -24,7 +24,18 @@ ESTAT_COLUMNS = {
     "T001142004": "age_0_14",     # 0〜14歳人口 総数
     "T001142010": "age_15_64",    # 15〜64歳人口 総数
     "T001142019": "age_65_over",  # 65歳以上人口 総数
+    # 世帯（どれも「一般世帯」の数。寮・病院・施設などに住む人の世帯は含まない）
+    "T001142035": "households",         # 一般世帯数
+    "T001142036": "hh_single",          # 1人世帯数
+    "T001142048": "hh_young_single",    # 世帯主が20〜29歳の1人世帯数（若い人の一人暮らし）
+    "T001142044": "hh_nuclear",         # 核家族世帯数
+    "T001142046": "hh_child_under6",    # 6歳未満の子どもがいる世帯数
+    "T001142047": "hh_with_65_over",    # 65歳以上の人がいる世帯数
+    "T001142049": "hh_elderly_single",  # 高齢単身世帯数（65歳以上の一人暮らし）
 }
+
+# 秘匿で隣のメッシュに合算されることがある列（人口の総数以外）
+BREAKDOWN_COLUMNS = [c for c in ESTAT_COLUMNS.values() if c != "total"]
 
 # 秘匿処理の区分（HTKSYORI 列）
 #   人数が少ないメッシュは、個人が特定されないように
@@ -46,11 +57,10 @@ def read_estat_mesh_csv(path: Path) -> pd.DataFrame:
     df = df.rename(columns={"KEY_CODE": "mesh_code", **ESTAT_COLUMNS})
     df = df[["mesh_code", "HTKSYORI", *ESTAT_COLUMNS.values()]]
 
-    # 合算された側のメッシュは、年齢別の人数が合算先のメッシュに含まれているので 0 にする
+    # 合算された側のメッシュは、年齢別・世帯の数が合算先のメッシュに含まれているので 0 にする
     # （こうしないと、エリア全体で合計したときに二重に数えてしまう）
-    age_columns = ["age_0_14", "age_15_64", "age_65_over"]
     merged = df["HTKSYORI"] == HIDDEN_AND_MERGED
-    df.loc[merged, age_columns] = 0
+    df.loc[merged, BREAKDOWN_COLUMNS] = 0
 
     df[list(ESTAT_COLUMNS.values())] = df[list(ESTAT_COLUMNS.values())].fillna(0).astype(int)
 

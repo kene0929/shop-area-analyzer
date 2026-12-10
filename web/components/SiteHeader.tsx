@@ -13,7 +13,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const PAGES = [
-  { href: "/population/", label: "人口・交通量" },
+  { href: "/population/", label: "人口・世帯・交通量" },
   { href: "/restaurants/", label: "飲食店マップ" },
   { href: "/rankings/", label: "ランキング" },
 ];

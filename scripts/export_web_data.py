@@ -28,7 +28,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.analysis.cuisine import CHAINS, MAJOR_GROUPS, MOBILE, OTHER_CHAIN, UNKNOWN
-from src.analysis.population import AGE_COLUMNS
+from src.analysis.population import AGE_COLUMNS, HOUSEHOLD_COLUMNS
 from src.analysis.restaurants import ALL, ALL_RESTAURANTS, EXCLUDED_FROM_ALL, GRAY, PALETTE
 from src.analysis.stations import WALK_METERS_PER_MINUTE
 from src.data_sources.road_census import CENSUS_YEAR
@@ -89,7 +89,7 @@ def export_restaurants() -> dict:
 
 def export_population() -> dict:
     df = pd.read_csv(PROCESSED / "fukuoka_city_mesh.csv", encoding="utf-8-sig", dtype={"mesh_code": str})
-    return table(df, ["mesh_code", "area", "total", "age_0_14", "age_15_64", "age_65_over"])
+    return table(df, ["mesh_code", "area", "total", "age_0_14", "age_15_64", "age_65_over", "households", *HOUSEHOLD_COLUMNS])
 
 
 def export_traffic() -> dict:
@@ -117,6 +117,7 @@ def export_meta() -> dict:
         "stationYear": STATION_YEAR,
         "censusYear": CENSUS_YEAR,
         "ageGroups": [{"column": column, "label": label} for column, label in AGE_COLUMNS.items()],
+        "householdGroups": [{"column": column, "label": label} for column, label in HOUSEHOLD_COLUMNS.items()],
         "sources": [
             "政府統計の総合窓口（e-Stat）「令和2年国勢調査 5次メッシュ（250mメッシュ）人口及び世帯」を加工して作成",
             "「食品衛生申請等システム」（厚生労働省）オープンデータ「食品等営業許可・届出一覧」（福岡市、2026年10月末現在）を加工して作成",

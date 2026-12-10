@@ -21,9 +21,10 @@ import {
   type TooltipContentProps,
 } from "recharts";
 
-import type { AppData } from "@/lib/data";
+import type { AppData, HouseholdColumn } from "@/lib/data";
 import { loadAppData } from "@/lib/data";
 import { COLOR_STOPS, colorScaleMax } from "@/lib/geo";
+import { householdMeshes, householdShare } from "@/lib/households";
 import {
   assignColors,
   categoryOptions,
@@ -57,6 +58,7 @@ export default function RestaurantsView() {
   const [category, setCategory] = useState("");
   const [includeUnknown, setIncludeUnknown] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>("none");
+  const [householdColumn, setHouseholdColumn] = useState<HouseholdColumn>("hh_nuclear");
   const [stationName, setStationName] = useState("");
   const [minutes, setMinutes] = useState(10);
   const [tab, setTab] = useState<"area" | "station">("area");
@@ -111,8 +113,15 @@ export default function RestaurantsView() {
   if (!data || !view) return <p className="p-6 text-neutral-500">データを読み込んでいます…</p>;
 
   const { t } = view;
+  const householdLabel = data.meta.householdGroups.find((g) => g.column === householdColumn)?.label ?? "";
   const overlayLegend =
-    overlay === "traffic"
+    overlay === "households"
+      ? {
+          title: `世帯：一般世帯のうち「${householdLabel}」の割合（250m四方ごと）`,
+          unit: "%",
+          max: colorScaleMax(householdMeshes(data.population).map((m) => householdShare(m, householdColumn))),
+        }
+      : overlay === "traffic"
       ? { title: "交通量（国道・24時間 上下合計）", unit: "台/日", max: colorScaleMax(data.traffic.map((m) => m.total_24h)) }
       : overlay === "population"
         ? { title: "人口（250m四方あたり）", unit: "人", max: colorScaleMax(data.population.map((m) => m.total)) }
@@ -164,9 +173,25 @@ export default function RestaurantsView() {
           <select className="select" value={overlay} onChange={(e) => setOverlay(e.target.value as Overlay)}>
             <option value="none">なし</option>
             <option value="population">人口</option>
+            <option value="households">世帯</option>
             <option value="traffic">交通量（国道）</option>
           </select>
         </Field>
+        {overlay === "households" && (
+          <Field label="世帯の種類">
+            <select
+              className="select"
+              value={householdColumn}
+              onChange={(e) => setHouseholdColumn(e.target.value as HouseholdColumn)}
+            >
+              {data.meta.householdGroups.map((g) => (
+                <option key={g.column} value={g.column}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <h3 className="mt-2 font-bold">駅からの距離</h3>
         <Field label="駅">
           <select className="select" value={stationName} onChange={(e) => setStationName(e.target.value)}>
@@ -231,6 +256,7 @@ export default function RestaurantsView() {
                 showChainNames={view.colorColumn === "chain"}
                 overlay={overlay}
                 population={data.population}
+                householdColumn={householdColumn}
                 traffic={data.traffic}
                 station={view.station}
                 radiusM={view.radiusM}

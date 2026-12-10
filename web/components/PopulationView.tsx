@@ -4,6 +4,7 @@
  * 人口・交通量のページの中身
  *
  * - 人口：250mメッシュの人口（総人口・年齢層を切り替え）と、年齢別の人口割合のグラフ
+ * - 世帯：250mメッシュごとの世帯の種類の割合（一人暮らし・子育て世帯など）と、区ごとの割合
  * - 交通量：国道が通るメッシュの1日の交通量と、交通量が多い区間の表
  */
 import dynamic from "next/dynamic";
@@ -11,9 +12,10 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
-import type { AppData, Meta } from "@/lib/data";
+import type { AppData, HouseholdColumn, Meta } from "@/lib/data";
 import { loadAppData } from "@/lib/data";
 import { COLOR_STOPS, colorScaleMax } from "@/lib/geo";
+import { MIN_HOUSEHOLDS, householdMeshes, householdShare, percent } from "@/lib/households";
 import FilterPanel from "./FilterPanel";
 import type { MeshCell } from "./MeshMap";
 
@@ -23,7 +25,7 @@ const MeshMap = dynamic(() => import("./MeshMap"), {
   loading: () => <div className="grid h-full place-items-center text-sm text-neutral-500">地図を準備しています…</div>,
 });
 
-type DataType = "population" | "traffic";
+type DataType = "population" | "households" | "traffic";
 type AgeColumn = "total" | Meta["ageGroups"][number]["column"];
 
 /** 年齢別グラフの色（若い → 高齢） */
@@ -34,6 +36,7 @@ export default function PopulationView() {
   const [error, setError] = useState<string | null>(null);
   const [dataType, setDataType] = useState<DataType>("population");
   const [ageColumn, setAgeColumn] = useState<AgeColumn>("total");
+  const [hhColumn, setHhColumn] = useState<HouseholdColumn>("hh_single");
 
   useEffect(() => {
     loadAppData()
@@ -51,6 +54,19 @@ export default function PopulationView() {
         tooltip: `${m.area}\n${m.roads_label}`,
       }));
     }
+    if (dataType === "households") {
+      return householdMeshes(data.population).map((m) => ({
+          mesh_code: m.mesh_code,
+          value: householdShare(m, hhColumn),
+          tooltip: [
+            m.area,
+            `一般世帯：${m.households.toLocaleString()} 世帯`,
+            ...data.meta.householdGroups.map(
+              (g) => `${g.label}：${m[g.column].toLocaleString()} 世帯（${percent(m[g.column], m.households).toFixed(0)}%）`,
+            ),
+          ].join("\n"),
+        }));
+    }
     return data.population.map((m) => ({
       mesh_code: m.mesh_code,
       value: m[ageColumn],
@@ -60,7 +76,7 @@ export default function PopulationView() {
         ...data.meta.ageGroups.map((g) => `${g.label}：${m[g.column].toLocaleString()} 人`),
       ].join("\n"),
     }));
-  }, [data, dataType, ageColumn]);
+  }, [data, dataType, ageColumn, hhColumn]);
 
   // --- 年齢層ごとの人口と割合 ---
   const ageSummary = useMemo(() => {
@@ -74,19 +90,50 @@ export default function PopulationView() {
     return rows.map((r) => ({ ...r, ratio: r.value / known }));
   }, [data]);
 
+  // --- 世帯の種類ごとの割合（市全体）と、選んだ種類の区ごとの割合 ---
+  const hhSummary = useMemo(() => {
+    if (!data) return { groups: [], wards: [], households: 0 };
+    const households = data.population.reduce((sum, m) => sum + m.households, 0);
+    const groups = data.meta.householdGroups.map((g) => {
+      const count = data.population.reduce((sum, m) => sum + m[g.column], 0);
+      return { ...g, count, ratio: percent(count, households) };
+    });
+    // 区ごと（2つの区にまたがるマスは、どちらの区か決められないので数えない）
+    const byWard: Record<string, { households: number; count: number }> = {};
+    for (const m of data.population) {
+      if (m.area.includes("・")) continue;
+      byWard[m.area] ??= { households: 0, count: 0 };
+      byWard[m.area].households += m.households;
+      byWard[m.area].count += m[hhColumn];
+    }
+    const wards = Object.entries(byWard)
+      .map(([area, w]) => ({ area, ...w, ratio: percent(w.count, w.households) }))
+      .sort((a, b) => b.ratio - a.ratio);
+    return { groups, wards, households };
+  }, [data, hhColumn]);
+
   if (error) return <p className="p-6 text-red-600">データを読み込めませんでした：{error}</p>;
   if (!data) return <p className="p-6 text-neutral-500">データを読み込んでいます…</p>;
 
   const ageLabel = ageColumn === "total" ? "総人口" : data.meta.ageGroups.find((g) => g.column === ageColumn)!.label;
+  const hhLabel = data.meta.householdGroups.find((g) => g.column === hhColumn)!.label;
+  const hhCity = hhSummary.groups.find((g) => g.column === hhColumn);
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row">
       {/* --- 操作パネル --- */}
-      <FilterPanel summary={dataType === "population" ? `人口（${ageLabel}）` : "交通量（国道）"}>
+      <FilterPanel
+        summary={
+          dataType === "population" ? `人口（${ageLabel}）` : dataType === "households" ? `世帯（${hhLabel}）` : "交通量（国道）"
+        }
+      >
         <fieldset className="flex flex-col gap-1 text-sm">
           <legend className="mb-1 text-neutral-600 dark:text-neutral-300">地図に表示するデータ</legend>
           <Radio name="type" checked={dataType === "population"} onChange={() => setDataType("population")}>
             人口
+          </Radio>
+          <Radio name="type" checked={dataType === "households"} onChange={() => setDataType("households")}>
+            世帯
           </Radio>
           <Radio name="type" checked={dataType === "traffic"} onChange={() => setDataType("traffic")}>
             交通量（国道）
@@ -105,6 +152,16 @@ export default function PopulationView() {
             ))}
           </fieldset>
         )}
+        {dataType === "households" && (
+          <fieldset className="flex flex-col gap-1 text-sm">
+            <legend className="mb-1 text-neutral-600 dark:text-neutral-300">地図に表示する世帯の割合</legend>
+            {data.meta.householdGroups.map((g) => (
+              <Radio key={g.column} name="household" checked={hhColumn === g.column} onChange={() => setHhColumn(g.column)}>
+                {g.label}
+              </Radio>
+            ))}
+          </fieldset>
+        )}
       </FilterPanel>
 
       <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -117,6 +174,16 @@ export default function PopulationView() {
               note="年齢不詳の人を除いて計算"
             />
             <Metric label="メッシュ数（250m四方）" value={`${data.population.length.toLocaleString()} 区画`} />
+          </div>
+        ) : dataType === "households" ? (
+          <div className="grid grid-cols-3 gap-3">
+            <Metric label="一般世帯数" value={`${hhSummary.households.toLocaleString()} 世帯`} note="寮・病院・施設などの世帯は含まない" />
+            <Metric label={`${hhLabel}の割合（市全体）`} value={`${(hhCity?.ratio ?? 0).toFixed(1)}%`} />
+            <Metric
+              label="地図に表示しているマス"
+              value={`${cells.length.toLocaleString()} 区画`}
+              note={`一般世帯が${MIN_HOUSEHOLDS}世帯以上のマスだけ`}
+            />
           </div>
         ) : (
           <div className="grid grid-cols-3 gap-3">
@@ -136,19 +203,26 @@ export default function PopulationView() {
         <div className="flex flex-col gap-4 xl:flex-row">
           <section className="flex min-w-0 flex-[3] flex-col gap-2">
             <h2 className="text-lg font-bold">
-              {dataType === "population" ? `人口マップ（${ageLabel}）` : "交通量マップ（国道・24時間 上下合計）"}
+              {dataType === "population"
+                ? `人口マップ（${ageLabel}）`
+                : dataType === "households"
+                  ? `世帯マップ（${hhLabel}の割合）`
+                  : "交通量マップ（国道・24時間 上下合計）"}
             </h2>
             <div className="relative h-[420px] overflow-hidden rounded-lg border border-neutral-200 lg:h-[520px]">
               <MeshMap cells={cells} population={data.population} />
             </div>
             <GradientLegend
               max={colorScaleMax(cells.map((c) => c.value))}
-              unit={dataType === "population" ? "人" : "台/日"}
+              unit={dataType === "population" ? "人" : dataType === "households" ? "%" : "台/日"}
             />
             <p className="text-xs text-neutral-500">
               {dataType === "population"
                 ? "1マス＝約250m四方。マスにマウスを乗せると、区の名前と年齢別の人口が表示されます。"
-                : "国道が通る250m四方のマスを、その国道の1日の交通量で色分けしています（2本以上通るマスは多い方）。" +
+                : dataType === "households"
+                  ? `1マス＝約250m四方。一般世帯のうち「${hhLabel}」の割合で色分けしています（一般世帯が${MIN_HOUSEHOLDS}世帯以上のマスだけ）。` +
+                    "マスにマウスを乗せると、世帯の種類ごとの数と割合が表示されます。"
+                  : "国道が通る250m四方のマスを、その国道の1日の交通量で色分けしています（2本以上通るマスは多い方）。" +
                   "マスにマウスを乗せると、国道ごとの上り・下りの交通量が表示されます。県道・市道はまだ入っていません。"}
             </p>
           </section>
@@ -187,6 +261,14 @@ export default function PopulationView() {
                 </ul>
                 <p className="text-xs text-neutral-500">割合は、年齢不詳の人を除いて計算しています。</p>
               </>
+            ) : dataType === "households" ? (
+              <HouseholdPanel
+                groups={hhSummary.groups}
+                wards={hhSummary.wards}
+                selected={hhColumn}
+                selectedLabel={hhLabel}
+                onSelect={setHhColumn}
+              />
             ) : (
               <>
                 <h2 className="text-lg font-bold">交通量が多い国道の区間</h2>
@@ -247,6 +329,69 @@ function TopSections({ data }: { data: AppData }) {
       <p className="text-xs text-neutral-500">
         交通量は{data.meta.censusYear}の調査結果です。区間の位置は、交差点の位置と区間の長さから OpenStreetMap
         の道路に当てはめたものです。
+      </p>
+    </>
+  );
+}
+
+/** 世帯の種類ごとの割合（市全体）と、選んだ種類の区ごとの割合 */
+function HouseholdPanel({
+  groups,
+  wards,
+  selected,
+  selectedLabel,
+  onSelect,
+}: {
+  groups: { column: HouseholdColumn; label: string; count: number; ratio: number }[];
+  wards: { area: string; households: number; count: number; ratio: number }[];
+  selected: HouseholdColumn;
+  selectedLabel: string;
+  onSelect: (column: HouseholdColumn) => void;
+}) {
+  const maxWard = Math.max(...wards.map((w) => w.ratio), 1);
+  return (
+    <>
+      <h2 className="text-lg font-bold">世帯の種類ごとの割合（市全体）</h2>
+      <ul className="flex flex-col gap-1 text-sm">
+        {groups.map((g) => (
+          <li key={g.column}>
+            <button
+              className={`flex w-full items-center gap-2 rounded px-1 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800 ${
+                g.column === selected ? "font-bold" : ""
+              }`}
+              onClick={() => onSelect(g.column)}
+            >
+              <span className="w-44 shrink-0">{g.label}</span>
+              <span className="h-2.5 flex-1 rounded bg-neutral-100 dark:bg-neutral-800">
+                <span className="block h-2.5 rounded bg-orange-500" style={{ width: `${g.ratio}%` }} />
+              </span>
+              <span className="w-14 text-right">{g.ratio.toFixed(1)}%</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-neutral-500">
+        割合は、一般世帯（寮・病院・施設などを除く世帯）に占める割合です。押すと、その種類の地図に切り替わります。
+      </p>
+
+      <h2 className="mt-2 text-lg font-bold">区ごとの「{selectedLabel}」の割合</h2>
+      <table className="w-full text-sm">
+        <tbody>
+          {wards.map((w) => (
+            <tr key={w.area} className="border-t border-neutral-100 dark:border-neutral-800">
+              <td className="w-16 py-1">{w.area}</td>
+              <td className="py-1">
+                <div className="h-2.5 rounded bg-neutral-100 dark:bg-neutral-800">
+                  <div className="h-2.5 rounded bg-orange-500" style={{ width: `${(w.ratio / maxWard) * 100}%` }} />
+                </div>
+              </td>
+              <td className="w-14 py-1 text-right">{w.ratio.toFixed(1)}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-xs text-neutral-500">
+        2つの区にまたがるマスは、区ごとの集計に入れていません（そのため世帯の数は出さず、割合だけを表示しています）。
       </p>
     </>
   );
