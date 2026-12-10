@@ -112,6 +112,24 @@ export function restaurantsForRanking(t: Taxonomy, shops: Shop[]): LocatedShop[]
   return locatedOnly(shops).filter((s) => majors.includes(s.major));
 }
 
+/**
+ * 路線名から鉄道会社を判定する（路線名は「JR鹿児島線」「地下鉄空港線」「西鉄貝塚線」のように会社名で始まる）
+ * JR西日本（山陽新幹線・博多南線）とJR九州は別の会社として数える
+ */
+function operatorOf(line: string): string {
+  if (line.startsWith("JR西日本")) return "JR西日本";
+  if (line.startsWith("JR")) return "JR九州";
+  if (line.startsWith("地下鉄")) return "福岡市地下鉄";
+  if (line.startsWith("西鉄")) return "西鉄";
+  return line;
+}
+
+/** 駅の路線の一覧と、乗降客数を合計した鉄道会社の一覧 */
+export function stationLines(station: Station): { lines: string[]; operators: string[] } {
+  const lines = station.lines.split("・");
+  return { lines, operators: [...new Set(lines.map(operatorOf))] };
+}
+
 export type LunchRow = Station & {
   restaurants: number; // 徒歩圏の飲食店の数
   perShop: number; // 1店あたりの乗降客数（多いほど、お昼に店が混みやすい＝ランチ難民になりやすい）

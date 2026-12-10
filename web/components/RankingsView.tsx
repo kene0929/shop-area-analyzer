@@ -18,6 +18,8 @@ import {
   convenienceStores,
   lunchRanking,
   restaurantsForRanking,
+  stationLines,
+  type LunchRow,
   territoryCells,
   territorySummary,
 } from "@/lib/rankings";
@@ -262,8 +264,7 @@ function LunchRanking({ data }: { data: AppData }) {
               <tr key={r.name} className="border-t border-neutral-100 dark:border-neutral-800">
                 <td className="p-2 text-right font-semibold">{i + 1}</td>
                 <td className="p-2">
-                  <div className="font-semibold">{r.name}</div>
-                  <div className="text-xs text-neutral-500">{r.area}</div>
+                  <StationName row={r} />
                 </td>
                 <td className="p-2 text-right">{r.passengers.toLocaleString()}</td>
                 <td className="p-2 text-right">{r.restaurants.toLocaleString()} 店</td>
@@ -288,6 +289,32 @@ function LunchRanking({ data }: { data: AppData }) {
         データの出典と数え方は、ページの一番下にまとめています。
       </p>
     </section>
+  );
+}
+
+/**
+ * 駅名と、乗降客数を合計した路線
+ * 2社以上の乗り換え駅は「◯社の合計」の印を付ける（乗り換える人が両方の会社で数えられ、多めに出やすいため）
+ */
+function StationName({ row }: { row: LunchRow }) {
+  const { lines, operators } = stationLines(row);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex flex-wrap items-center gap-x-2">
+        <span className="font-semibold">{row.name}</span>
+        {operators.length > 1 && (
+          <span
+            className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900 dark:text-amber-100"
+            title={`${operators.join("・")}の乗降客数の合計`}
+          >
+            乗り換え駅：{operators.length}社の合計
+          </span>
+        )}
+      </div>
+      <div className="text-xs text-neutral-500">
+        {row.area} ／ {lines.join("・")}
+      </div>
+    </div>
   );
 }
 
@@ -362,6 +389,11 @@ function Sources({ data }: { data: AppData }) {
           </li>
           <li>
             乗り換え駅など、同じ場所にある駅（JRと地下鉄など）は1つの駅にまとめ、各社の乗降客数を合計しています。駅の位置は、まとめた駅の位置の平均です。
+            まとめた路線は、表の駅名の下に書いています。
+          </li>
+          <li>
+            2社以上の乗り換え駅（表で「乗り換え駅：◯社の合計」と書いた駅）は、駅の外に出ずに別の会社の電車へ乗り換える人も、両方の会社で1人ずつ数えられることがあります。
+            そのため、実際に駅の外に出る人の数より多めになり、ランチ難民駅の順位が上に出やすくなります。
           </li>
           <li>
             乗降客数は鉄道会社ごとに数え方が違うため、会社をまたいだ比較は目安です。JR九州は乗降客数の上位300駅以外を公開していませんが、このランキングの{data.stations.length}駅は、すべて乗降客数が公開されている駅です。
