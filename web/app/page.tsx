@@ -22,6 +22,12 @@ export default function Home() {
             ：人口を250m四方のマスごとに色分けして地図に表示し、年齢別の人口割合を確認できます（国勢調査 2020）。
             国道の交通量のマップに切り替えることもできます（道路交通センサス 令和3年度）。
           </li>
+          <li>
+            <Link href="/rankings/" className="text-blue-600 underline dark:text-blue-400">
+              ランキング
+            </Link>
+            ：コンビニ3社の陣取りマップと、乗降客数のわりに飲食店が少ない「ランチ難民駅」のランキングを見られます。
+          </li>
         </ul>
       </section>
     </main>

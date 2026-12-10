@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 const PAGES = [
   { href: "/population/", label: "人口・交通量" },
   { href: "/restaurants/", label: "飲食店マップ" },
+  { href: "/rankings/", label: "ランキング" },
 ];
 
 export default function SiteHeader() {
