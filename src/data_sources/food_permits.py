@@ -54,6 +54,8 @@ def to_app_columns(df: pd.DataFrame) -> pd.DataFrame:
     自宅で営業している個人店もあるため、住所の一覧は公開データに含めません。
     """
     out = df[list(PERMIT_COLUMNS)].rename(columns=PERMIT_COLUMNS)
+    if "geocoded" in df.columns:  # 住所から位置を求めた店（scripts/build_fukuoka_restaurants.py で付ける）
+        out["geocoded"] = df["geocoded"].astype(bool)
     out["lat"] = pd.to_numeric(out["lat"], errors="coerce")
     out["lon"] = pd.to_numeric(out["lon"], errors="coerce")
     out["area"] = out["address"].str.extract(WARD_PATTERN, expand=False)

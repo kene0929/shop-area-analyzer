@@ -10,6 +10,9 @@
 
 結果：data/processed/fukuoka_restaurants.csv ができる
 
+緯度・経度がなく、住所が番地まで載っている店は、国土地理院の住所検索で位置を求める
+（src/data_sources/geocode.py。結果は data/raw/geocode_cache.csv に保存し、次からは問い合わせない）
+
 ※2021年5月以前に許可を取った施設（約3千件）は、福岡市のオープンデータ（BODIK）にあり、
   このスクリプトには含まれていません（緯度・経度がないため、今後の課題）。
 """
@@ -18,20 +21,45 @@ from pathlib import Path
 
 from src.analysis.cuisine import UNKNOWN, add_cuisine_column, add_hierarchy_columns
 from src.data_sources.food_permits import filter_restaurants, read_permit_csv, to_app_columns
+from src.data_sources.geocode import geocode_addresses, is_geocodable
 from src.data_sources.mesh_code import latlon_to_mesh
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RAW_PERMITS = PROJECT_ROOT / "data/raw/food_permit_mhlw/40130_food_business_all.csv"
 OUTPUT = PROJECT_ROOT / "data/processed/fukuoka_restaurants.csv"
+GEOCODE_CACHE = PROJECT_ROOT / "data/raw/geocode_cache.csv"  # 住所の一覧になるのでGitHubには上げない
 
 # 福岡市のおおよその範囲（これを外れる緯度・経度は入力ミスとみなす）
 LAT_RANGE = (33.40, 33.90)
 LON_RANGE = (130.00, 130.55)
 
 
+def fill_missing_coordinates(permits):
+    """緯度・経度がない許可に、住所から求めた位置を入れる（geocoded 列に、入れたかどうかを記録する）"""
+    permits = permits.copy()
+    permits["geocoded"] = False
+    missing = permits["緯度"].isna() | permits["経度"].isna()
+    targets = permits[missing & permits["営業施設所在地"].map(is_geocodable)]
+    if targets.empty:
+        return permits
+
+    results = geocode_addresses(targets["営業施設所在地"].tolist(), GEOCODE_CACHE)
+    usable = results[results["status"] == "番地まで一致"].set_index("address")
+    for index, address in targets["営業施設所在地"].items():
+        if address in usable.index:
+            permits.loc[index, "緯度"] = str(usable.loc[address, "lat"])
+            permits.loc[index, "経度"] = str(usable.loc[address, "lon"])
+            permits.loc[index, "geocoded"] = True
+
+    print(f"住所から位置を求めた店: {int(permits['geocoded'].sum()):,} 件（対象 {len(targets):,} 件）")
+    print("  結果の内訳:", results["status"].value_counts().to_dict())
+    return permits
+
+
 def main() -> None:
     permits = read_permit_csv(RAW_PERMITS)
-    restaurants = to_app_columns(filter_restaurants(permits))
+    permits = fill_missing_coordinates(filter_restaurants(permits))
+    restaurants = to_app_columns(permits)
     restaurants = add_cuisine_column(restaurants)  # 中分類（category）
     restaurants = add_hierarchy_columns(restaurants)  # 大分類（major）と小分類（chain）
 
