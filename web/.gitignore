@@ -40,5 +40,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Cloudflare の手元確認用ツール（wrangler）が作るファイル（手元のテスト用データベースなど）
+/.wrangler/
+
 # MapLibre の Worker（npm run dev / build のときに自動でコピーされる）
 /public/maplibre/
