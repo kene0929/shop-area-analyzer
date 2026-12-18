@@ -5,23 +5,15 @@
  *
  * ふだんは虫眼鏡のボタンだけを表示し、押すと検索窓が開きます。
  * どのページからでも住所を検索でき、見つかったら飲食店マップを開いて、その場所の商圏レポートを表示します。
- * 住所はURLに入れず、lib/place-request.ts を通して飲食店マップに渡します。
+ * 検索の処理は useAddressSearch.ts（トップページの検索窓と共通）。
  */
-import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { searchPlace } from "@/lib/geocode";
-import { requestPlace } from "@/lib/place-request";
-
-const MAP_PATH = "/restaurants/";
+import { useAddressSearch } from "./useAddressSearch";
 
 export default function HeaderSearch() {
-  const router = useRouter();
-  const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [input, setInput] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const { input, change, searching, message, submit } = useAddressSearch(() => setOpen(false));
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   // 開いているとき、検索窓の外をクリックしたら閉じる
@@ -33,22 +25,6 @@ export default function HeaderSearch() {
     document.addEventListener("mousedown", closeIfOutside);
     return () => document.removeEventListener("mousedown", closeIfOutside);
   }, [open]);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searching) return;
-    setSearching(true);
-    setMessage(null);
-    const result = await searchPlace(input);
-    setSearching(false);
-    if (!result.ok) {
-      setMessage(result.message);
-      return;
-    }
-    setOpen(false);
-    requestPlace(result.place);
-    if (pathname !== MAP_PATH) router.push(MAP_PATH);
-  };
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -85,10 +61,7 @@ export default function HeaderSearch() {
               placeholder="住所（例：中央区天神1-1）"
               value={input}
               maxLength={100}
-              onChange={(e) => {
-                setInput(e.target.value);
-                setMessage(null);
-              }}
+              onChange={(e) => change(e.target.value)}
             />
             <button
               type="submit"
