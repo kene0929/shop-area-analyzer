@@ -47,16 +47,18 @@ function zoomForRadius(radiusM: number): number {
 export default function RestaurantMap(props: Props) {
   const { shops, colorColumn, colorMap, showChainNames, overlay, population, householdColumn, traffic, place, radiusM } =
     props;
-  const [viewState, setViewState] = useState<ViewState>(CITY_VIEW);
+  /** 場所があればその場所を中心に拡大した表示、なければ市全体 */
+  const viewFor = (v: ViewState): ViewState =>
+    place ? { ...v, latitude: place.lat, longitude: place.lon, zoom: zoomForRadius(radiusM) } : { ...v, ...CITY_VIEW };
+  // 最初から場所が決まっていれば（ページの上の検索窓から来たときなど）、最初からその場所を表示する。
+  // 地図の準備中に表示を変えると、準備が終わったときに市全体の表示で上書きされてしまうため
+  const [viewState, setViewState] = useState<ViewState>(() => viewFor(CITY_VIEW));
   const [tapped, setTapped] = useState<string | null>(null); // タップした店の説明
 
   // 駅や住所を選んだら、その場所を中心に拡大する。外したら市全体に戻す
   useEffect(() => {
-    setViewState((v) =>
-      place
-        ? { ...v, latitude: place.lat, longitude: place.lon, zoom: zoomForRadius(radiusM) }
-        : { ...v, ...CITY_VIEW },
-    );
+    setViewState(viewFor);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- viewFor は place と radiusM だけで決まる
   }, [place, radiusM]);
 
   // メッシュの四角形と色は、データが変わらない限り作り直さない（useMemo で覚えておく）
