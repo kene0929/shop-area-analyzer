@@ -24,6 +24,10 @@ import {
   shopsNearStation,
   type RGB,
 } from "@/lib/restaurants";
+import type { Place } from "@/lib/area";
+import { onPlaceRequest } from "@/lib/place-request";
+import AddressSearch from "./AddressSearch";
+import AreaReport from "./AreaReport";
 import FilterPanel from "./FilterPanel";
 import type { Overlay } from "./RestaurantMap";
 import StackedBars from "./StackedBars";
@@ -50,8 +54,9 @@ export default function RestaurantsView() {
   const [overlay, setOverlay] = useState<Overlay>("none");
   const [householdColumn, setHouseholdColumn] = useState<HouseholdColumn>("hh_nuclear");
   const [stationName, setStationName] = useState("");
+  const [address, setAddress] = useState<Place | null>(null); // 住所で検索した場所（駅を選ぶと外す）
   const [minutes, setMinutes] = useState(10);
-  const [tab, setTab] = useState<"area" | "station" | "compare">("area");
+  const [tab, setTab] = useState<"area" | "station" | "compare" | "report">("area");
 
   useEffect(() => {
     loadAppData()
@@ -63,6 +68,16 @@ export default function RestaurantsView() {
       .catch((e: Error) => setError(e.message));
   }, []);
 
+  /** 住所で探した場所を表示する（左の検索窓・ページ上の検索窓のどちらからも使う） */
+  const showPlace = (place: Place) => {
+    setAddress(place);
+    setStationName(""); // 住所で探したら、駅の選択は外す
+    setTab("report");
+  };
+
+  // ページの上の検索窓で探した場所を受け取る
+  useEffect(() => onPlaceRequest(showPlace), []);
+
   // --- 絞り込みと集計（操作が変わったときだけ計算し直す） ---
   const view = useMemo(() => {
     if (!data || !major) return null;
@@ -73,11 +88,13 @@ export default function RestaurantsView() {
     const allLocated = locatedOnly(filtered.shops);
     const station = data.stations.find((s) => s.name === stationName) ?? null;
     const radiusM = minutes * t.walkMetersPerMinute;
-    const located = station ? shopsNearStation(allLocated, station, radiusM) : allLocated;
+    // 集計の中心：駅を選んでいれば駅、住所で検索していればその場所
+    const place: Place | null = station ? { label: `${station.name}駅`, lat: station.lat, lon: station.lon } : address;
+    const located = place ? shopsNearStation(allLocated, place, radiusM) : allLocated;
     const counts = Object.fromEntries(order.map((g) => [g, 0]));
     for (const s of located) counts[s[filtered.colorColumn]] = (counts[s[filtered.colorColumn]] ?? 0) + 1;
-    return { t, ...filtered, order, colorMap, allLocated, located, station, radiusM, counts };
-  }, [data, major, category, includeUnknown, stationName, minutes]);
+    return { t, ...filtered, order, colorMap, allLocated, located, station, place, radiusM, counts };
+  }, [data, major, category, includeUnknown, stationName, address, minutes]);
 
   const areaChart = useMemo(() => {
     if (!view) return [];
@@ -122,7 +139,7 @@ export default function RestaurantsView() {
     <div className="flex flex-col gap-4 lg:flex-row">
       {/* --- 操作パネル --- */}
       <FilterPanel
-        summary={[title, view.station ? `${view.station.name}駅 徒歩${minutes}分` : ""].filter(Boolean).join(" ／ ")}
+        summary={[title, view.place ? `${view.place.label} 徒歩${minutes}分` : ""].filter(Boolean).join(" ／ ")}
       >
         <Field label="大分類">
           <select
@@ -182,9 +199,16 @@ export default function RestaurantsView() {
             </select>
           </Field>
         )}
-        <h3 className="mt-2 font-bold">駅からの距離</h3>
+        <h3 className="mt-2 font-bold">場所と距離</h3>
         <Field label="駅">
-          <select className="select" value={stationName} onChange={(e) => setStationName(e.target.value)}>
+          <select
+            className="select"
+            value={stationName}
+            onChange={(e) => {
+              setStationName(e.target.value);
+              if (e.target.value) setAddress(null); // 駅を選んだら、住所の検索結果は外す
+            }}
+          >
             <option value="">指定しない</option>
             {data.stations.map((s) => (
               <option key={s.name} value={s.name}>
@@ -193,6 +217,11 @@ export default function RestaurantsView() {
             ))}
           </select>
         </Field>
+        <AddressSearch
+          current={address}
+          onFound={showPlace}
+          onClear={() => setAddress(null)}
+        />
         <Field label={`徒歩 ${minutes}分以内（${minutes * t.walkMetersPerMinute}m）`}>
           <input
             type="range"
@@ -203,7 +232,7 @@ export default function RestaurantsView() {
           />
         </Field>
         <p className="text-xs text-neutral-500">
-          徒歩1分＝80m（不動産広告のルール）として、駅からの直線距離で計算しています。
+          徒歩1分＝80m（不動産広告のルール）として、駅（または検索した場所）からの直線距離で計算しています。
         </p>
       </FilterPanel>
 
@@ -213,6 +242,11 @@ export default function RestaurantsView() {
           {view.station ? (
             <>
               <Metric label={`${view.station.name}駅の乗降客数`} value={`${view.station.passengers.toLocaleString()} 人/日`} />
+              <Metric label={`徒歩${minutes}分以内の店`} value={`${view.located.length.toLocaleString()} 店`} />
+            </>
+          ) : view.place ? (
+            <>
+              <Metric label="検索した場所" value={view.place.label} small />
               <Metric label={`徒歩${minutes}分以内の店`} value={`${view.located.length.toLocaleString()} 店`} />
             </>
           ) : (
@@ -248,7 +282,7 @@ export default function RestaurantsView() {
                 population={data.population}
                 householdColumn={householdColumn}
                 traffic={data.traffic}
-                station={view.station}
+                place={view.place}
                 radiusM={view.radiusM}
               />
             </div>
@@ -268,7 +302,10 @@ export default function RestaurantsView() {
           </section>
 
           <section className="flex min-w-0 flex-[2] flex-col gap-2">
-            <div className="flex gap-2 border-b border-neutral-200 text-sm">
+            <div className="flex gap-2 overflow-x-auto whitespace-nowrap border-b border-neutral-200 text-sm">
+              <TabButton active={tab === "report"} onClick={() => setTab("report")}>
+                商圏レポート
+              </TabButton>
               <TabButton active={tab === "area"} onClick={() => setTab("area")}>
                 区ごとの店舗数
               </TabButton>
@@ -281,6 +318,18 @@ export default function RestaurantsView() {
             </div>
             {tab === "area" ? (
               <StackedBars data={areaChart} categoryKey="area" order={view.order} colorMap={view.colorMap} height={320} />
+            ) : tab === "report" ? (
+              <AreaReport
+                data={data}
+                place={view.place}
+                shops={view.allLocated}
+                colorColumn={view.colorColumn}
+                order={view.order}
+                colorMap={view.colorMap}
+                radiusM={view.radiusM}
+                minutes={minutes}
+                title={title}
+              />
             ) : tab === "compare" ? (
               <StationCompare
                 data={data}
@@ -350,11 +399,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Metric({ label, value, small = false }: { label: string; value: string; small?: boolean }) {
   return (
     <div>
       <div className="text-xs text-neutral-500">{label}</div>
-      <div className="text-lg font-semibold sm:text-2xl">{value}</div>
+      <div className={small ? "text-sm font-semibold" : "text-lg font-semibold sm:text-2xl"}>{value}</div>
     </div>
   );
 }

@@ -7,10 +7,14 @@
  * - スマホ（画面の幅が狭いとき）：「≡」ボタンにまとめ、押すと開く
  *
  * 幅の判定は Tailwind の sm:（640px 以上）を使い、CSS だけで自動で切り替える。
+ *
+ * 右端に、住所で探すための虫眼鏡のボタンを置く（押すと検索窓が開く）。
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+
+import HeaderSearch from "./HeaderSearch";
 
 const PAGES = [
   { href: "/population/", label: "人口・世帯・交通量" },
@@ -32,6 +36,7 @@ export default function SiteHeader() {
           🗺️ 出店エリア分析ツール
         </Link>
 
+
         {/* PC：横に並べる */}
         <div className="hidden gap-6 sm:flex">
           {PAGES.map((p) => (
@@ -41,9 +46,14 @@ export default function SiteHeader() {
           ))}
         </div>
 
+        {/* 住所で探す（虫眼鏡のボタン）。右端に置く */}
+        <div className="ml-auto">
+          <HeaderSearch />
+        </div>
+
         {/* スマホ：「≡」ボタン */}
         <button
-          className="ml-auto rounded border border-neutral-300 px-2 py-1 text-lg leading-none sm:hidden"
+          className="-ml-3 rounded border border-neutral-300 px-2 py-1 text-lg leading-none sm:hidden"
           aria-label="メニューを開く"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}

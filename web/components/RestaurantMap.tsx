@@ -14,7 +14,8 @@ import type { PickingInfo } from "@deck.gl/core";
 import Map from "react-map-gl/maplibre";
 import { useEffect, useMemo, useState } from "react";
 
-import type { HouseholdColumn, PopulationMesh, Station, TrafficMesh } from "@/lib/data";
+import type { Place } from "@/lib/area";
+import type { HouseholdColumn, PopulationMesh, TrafficMesh } from "@/lib/data";
 import { colorScaleMax, meshPolygon, valueToColor } from "@/lib/geo";
 import { householdMeshes, householdShare } from "@/lib/households";
 import { BASEMAP_STYLE, CITY_VIEW, JAPANESE_TEXT, type ViewState } from "@/lib/map";
@@ -32,7 +33,7 @@ type Props = {
   population: PopulationMesh[];
   householdColumn: HouseholdColumn; // overlay が "households" のときに色分けする世帯の種類
   traffic: TrafficMesh[];
-  station: Station | null;
+  place: Place | null; // 徒歩圏の円の中心（駅、または住所で検索した場所）
   radiusM: number;
 };
 
@@ -44,19 +45,19 @@ function zoomForRadius(radiusM: number): number {
 }
 
 export default function RestaurantMap(props: Props) {
-  const { shops, colorColumn, colorMap, showChainNames, overlay, population, householdColumn, traffic, station, radiusM } =
+  const { shops, colorColumn, colorMap, showChainNames, overlay, population, householdColumn, traffic, place, radiusM } =
     props;
   const [viewState, setViewState] = useState<ViewState>(CITY_VIEW);
   const [tapped, setTapped] = useState<string | null>(null); // タップした店の説明
 
-  // 駅を選んだら、駅を中心に拡大する。駅を外したら市全体に戻す
+  // 駅や住所を選んだら、その場所を中心に拡大する。外したら市全体に戻す
   useEffect(() => {
     setViewState((v) =>
-      station
-        ? { ...v, latitude: station.lat, longitude: station.lon, zoom: zoomForRadius(radiusM) }
+      place
+        ? { ...v, latitude: place.lat, longitude: place.lon, zoom: zoomForRadius(radiusM) }
         : { ...v, ...CITY_VIEW },
     );
-  }, [station, radiusM]);
+  }, [place, radiusM]);
 
   // メッシュの四角形と色は、データが変わらない限り作り直さない（useMemo で覚えておく）
   const populationPolygons = useMemo(() => {
@@ -93,11 +94,11 @@ export default function RestaurantMap(props: Props) {
         getLineColor: [255, 255, 255, 60],
         lineWidthMinPixels: 0.5,
       }),
-    station &&
+    place &&
       new ScatterplotLayer({
         id: "walk-circle",
-        data: [station],
-        getPosition: (s: Station) => [s.lon, s.lat],
+        data: [place],
+        getPosition: (p: Place) => [p.lon, p.lat],
         getRadius: radiusM,
         getFillColor: [30, 30, 30, 25],
         getLineColor: [30, 30, 30, 200],
@@ -130,12 +131,12 @@ export default function RestaurantMap(props: Props) {
         getPixelOffset: [0, -14],
         ...JAPANESE_TEXT,
       }),
-    station &&
-      new TextLayer<Station>({
-        id: "station-name",
-        data: [station],
-        getPosition: (s) => [s.lon, s.lat],
-        getText: (s) => `● ${s.name}駅`,
+    place &&
+      new TextLayer<Place>({
+        id: "place-name",
+        data: [place],
+        getPosition: (p) => [p.lon, p.lat],
+        getText: (p) => `● ${p.label}`,
         getSize: 16,
         getColor: [20, 20, 20],
         ...JAPANESE_TEXT,

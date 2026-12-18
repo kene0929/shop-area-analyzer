@@ -83,8 +83,8 @@ export function locatedOnly(shops: Shop[]): LocatedShop[] {
   return shops.filter((s): s is LocatedShop => s.lat !== null && s.lon !== null);
 }
 
-/** 駅から徒歩◯分以内（直線距離）の店だけ */
-export function shopsNearStation(shops: LocatedShop[], station: Station, radiusM: number): LocatedShop[] {
+/** 駅（または地点）から徒歩◯分以内（直線距離）の店だけ */
+export function shopsNearStation(shops: LocatedShop[], station: { lat: number; lon: number }, radiusM: number): LocatedShop[] {
   return shops.filter((s) => distanceM(station.lat, station.lon, s.lat, s.lon) <= radiusM);
 }
 

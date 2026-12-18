@@ -8,8 +8,8 @@
  */
 import { useMemo, useState } from "react";
 
-import { meshPoints, summarizeStation, type StationSummary } from "@/lib/compare";
-import type { AppData } from "@/lib/data";
+import { summarizeArea, withCenters, type AreaSummary } from "@/lib/area";
+import type { AppData, Station } from "@/lib/data";
 import { percent } from "@/lib/households";
 import { borderTowns } from "@/lib/rankings";
 import type { ColorColumn, LocatedShop, RGB } from "@/lib/restaurants";
@@ -27,6 +27,8 @@ type Props = {
   initialStation: string; // 操作パネルで選んでいる駅（あれば1つ目の駅にする）
 };
 
+type StationSummary = AreaSummary & { station: Station };
+
 export default function StationCompare(props: Props) {
   const { data, shops, colorColumn, order, colorMap, radiusM, minutes, title } = props;
   const t = data.taxonomy;
@@ -39,14 +41,17 @@ export default function StationCompare(props: Props) {
   const [nameA, setNameA] = useState(() => props.initialStation || byPassengers[0]);
   const [nameB, setNameB] = useState(() => byPassengers.find((n) => n !== (props.initialStation || byPassengers[0])) ?? "");
 
-  const meshes = useMemo(() => meshPoints(data.population), [data.population]);
+  const meshes = useMemo(() => withCenters(data.population), [data.population]);
   const householdColumns = useMemo(() => data.meta.householdGroups.map((g) => g.column), [data.meta]);
 
   const summaries = useMemo(() => {
     return [nameA, nameB].map((name) => {
       const station = data.stations.find((s) => s.name === name);
       return station
-        ? summarizeStation(station, shops, meshes, radiusM, colorColumn, order, t.otherChain, householdColumns)
+        ? {
+            station,
+            ...summarizeArea(station, shops, meshes, radiusM, colorColumn, order, t.otherChain, householdColumns),
+          }
         : null;
     });
   }, [nameA, nameB, data.stations, householdColumns, shops, meshes, radiusM, colorColumn, order, t.otherChain]);
