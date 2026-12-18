@@ -17,3 +17,8 @@
 # Next.js が作るファイル：名前に中身の目印が入っていて変わらないので、長く保存してよい
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
+
+# 管理ページ：検索エンジンに載せない・どこにも保存させない
+/admin/*
+  X-Robots-Tag: noindex
+  Cache-Control: no-store
