@@ -8,6 +8,7 @@ export const metadata: Metadata = {
 
 /** 制定日・改定日（内容を変えたら更新する） */
 const ESTABLISHED = "2026年12月16日";
+const REVISED = "2026年12月18日";
 
 export default function PrivacyPage() {
   return (
@@ -56,6 +57,9 @@ export default function PrivacyPage() {
             で処理されます。本サイトがIPアドレスを保存することはありません。アクセス数の計測には、利用者を見分けるためのCookieは使われません。
           </li>
           <li>OpenFreeMap（背景の地図の表示）。地図を表示するとき、地図の画像の取得のため、利用環境の情報が送られます。</li>
+          <li>
+            国土地理院の住所検索（ページ上の虫眼鏡のボタンと、飲食店マップの「住所で探す」）。検索したとき、場所を調べるために入力した住所と利用環境の情報が国土地理院に送られます。入力した住所を本サイトが保存することはありません。
+          </li>
         </ul>
       </Section>
 
@@ -79,7 +83,9 @@ export default function PrivacyPage() {
         <p>内容を変更する場合は、このページでお知らせします。</p>
       </Section>
 
-      <p className="text-neutral-500">制定：{ESTABLISHED}</p>
+      <p className="text-neutral-500">
+        制定：{ESTABLISHED}／改定：{REVISED}
+      </p>
     </main>
   );
 }
