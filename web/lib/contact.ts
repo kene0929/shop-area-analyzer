@@ -88,3 +88,19 @@ export function validateContact(input: ContactInput): ValidationResult {
 
   return { ok: true, value: { category: input.category as ContactCategory, message, replyEmail, page, device } };
 }
+
+/** 対応状況（管理ページで切り替える。最初は「未対応」） */
+export const CONTACT_STATUSES = ["未対応", "対応中", "対応済み", "見送り"] as const;
+export type ContactStatus = (typeof CONTACT_STATUSES)[number];
+
+/** 管理ページに出す1件分 */
+export type ContactRecord = {
+  id: string;
+  createdAt: string;
+  category: string;
+  message: string;
+  replyEmail: string | null;
+  page: string;
+  device: string;
+  status: string;
+};
