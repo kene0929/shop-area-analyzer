@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import HeaderSearch from "./HeaderSearch";
 
 const PAGES = [
+  { href: "/report/", label: "商圏レポート" },
   { href: "/population/", label: "人口・世帯・交通量" },
   { href: "/restaurants/", label: "飲食店マップ" },
   { href: "/rankings/", label: "ランキング" },
@@ -30,17 +31,20 @@ export default function SiteHeader() {
   useEffect(() => setOpen(false), [pathname]);
 
   return (
-    <header className="border-b border-neutral-200 dark:border-neutral-800">
+    <header className="print:hidden border-b border-neutral-200 dark:border-neutral-800">
       <nav className="mx-auto flex w-full max-w-[1600px] items-center gap-6 px-4 py-3 text-sm">
         <Link href="/" className="font-bold whitespace-nowrap">
           🗺️ 出店エリア分析ツール
         </Link>
 
-
         {/* PC：横に並べる */}
         <div className="hidden gap-6 sm:flex">
           {PAGES.map((p) => (
-            <Link key={p.href} href={p.href} className="whitespace-nowrap hover:underline">
+            <Link
+              key={p.href}
+              href={p.href}
+              className="whitespace-nowrap hover:underline"
+            >
               {p.label}
             </Link>
           ))}

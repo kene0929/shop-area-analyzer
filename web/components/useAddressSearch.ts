@@ -1,9 +1,11 @@
 "use client";
 
 /**
- * 住所を検索して、飲食店マップの商圏レポートを開く（ページ上の虫眼鏡と、トップページの検索窓で使う）
+ * 住所を検索して、商圏レポートを開く（ページ上の虫眼鏡と、トップページの検索窓で使う）
  *
- * 見つかった場所は lib/place-request.ts を通して飲食店マップに渡す（住所はURLに入れない）。
+ * 見つかった場所は lib/place-request.ts を通して渡す（住所はURLに入れない）。
+ * 飲食店マップを見ているときは、そのまま飲食店マップの商圏レポートのタブに出す。
+ * それ以外のページからは、商圏レポートのページ（/report/）に移る。
  */
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,7 +13,8 @@ import { useState } from "react";
 import { searchPlace } from "@/lib/geocode";
 import { requestPlace } from "@/lib/place-request";
 
-const MAP_PATH = "/restaurants/";
+const REPORT_PATH = "/report/";
+const PAGES_WITH_REPORT = ["/report/", "/restaurants/"]; // 場所を受け取れるページ
 
 export function useAddressSearch(onFound?: () => void) {
   const router = useRouter();
@@ -33,7 +36,7 @@ export function useAddressSearch(onFound?: () => void) {
     }
     onFound?.();
     requestPlace(result.place);
-    if (pathname !== MAP_PATH) router.push(MAP_PATH);
+    if (!PAGES_WITH_REPORT.includes(pathname)) router.push(REPORT_PATH);
   };
 
   const change = (value: string) => {

@@ -14,11 +14,11 @@ import { homeStats } from "@/lib/home-stats";
 
 const FEATURES = [
   {
-    href: "/restaurants/",
+    href: "/report/",
     image: "/images/home/report.webp",
     icon: "📍",
     title: "商圏レポート",
-    text: "住所や駅から徒歩◯分以内の、店の数・ジャンル・人口・世帯・近くの駅をまとめて表示します。",
+    text: "住所や駅から徒歩◯分以内の、店の数・人口・世帯・駅・地価をまとめ、総合スコアで表示します。",
   },
   {
     href: "/restaurants/",
@@ -83,8 +83,8 @@ export default async function Home() {
           <HomeSearch />
           <p className="text-xs text-neutral-500">
             駅から探す場合は
-            <Link href="/restaurants/" className="text-blue-600 underline dark:text-blue-400">
-              飲食店マップ
+            <Link href="/report/" className="text-blue-600 underline dark:text-blue-400">
+              商圏レポート
             </Link>
             で駅を選んでください。
           </p>

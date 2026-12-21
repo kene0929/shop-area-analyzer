@@ -75,6 +75,19 @@ python -m scripts.build_fukuoka_restaurants
 python -m scripts.build_fukuoka_stations
 ```
 
+### 土地の値段のデータ（`data/processed/fukuoka_land_prices.csv`）
+- 出典：「国土数値情報（地価公示データ）」（https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-L01-2026.html ）、「国土数値情報（都道府県地価調査データ）」（https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-L02-2026.html ）（国土交通省）をもとに作成（CC BY 4.0）
+- 地価公示（2026年1月1日時点）と都道府県地価調査（2026年7月1日時点）の、福岡市内の地点です。2つは項目の番号が違うので、`src/data_sources/land_price.py` で共通の形にそろえています
+- 土地の値段で、家賃（テナントの賃料）そのものではありません。画面では「高め・安め」の目安として表示しています
+
+#### データを作り直す場合
+1. 国土数値情報 → 地価公示・都道府県地価調査 から福岡県（40）のZIPをダウンロードし、`data/raw/land_price/` に保存（解凍は不要）。年が変わったら `scripts/build_fukuoka_land_prices.py` の `RAW_FILES` も変える
+2. 次を実行
+```powershell
+python -m scripts.build_fukuoka_land_prices
+python -m scripts.export_web_data
+```
+
 ### 交通量データ（`data/processed/fukuoka_traffic_mesh.csv`、`fukuoka_traffic_sections.csv`）
 - 出典：「令和3年度 全国道路・街路交通情勢調査 一般交通量調査 箇所別基本表」（国土交通省）（https://www.mlit.go.jp/road/census/r3/index.html ）を加工して作成（PDL1.0）
 - 区間の位置：センサスの区間には緯度・経度がないため、区間の両端の交差道路と区間の長さをもとに、OpenStreetMap の道路（© OpenStreetMap contributors、ODbL）と照合して決めています（`src/analysis/road_matching.py`）。交通量メッシュはOSMをもとに作ったデータなので、ODbL にしたがいます
