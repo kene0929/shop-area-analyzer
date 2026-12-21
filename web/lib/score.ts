@@ -205,3 +205,13 @@ export function scoreLabel(total: number): string {
   if (total >= 40) return "ふつう";
   return "条件にくせのある場所";
 }
+
+/** 駅ごとの総合スコアを出し、高い順に並べる（references は stations と同じ順番の数字） */
+export function rankStations(stations: Station[], references: AreaFigures[]) {
+  return stations
+    .map((station, i) => ({
+      station,
+      score: scoreArea(references[i], references),
+    }))
+    .sort((a, b) => b.score.total - a.score.total);
+}

@@ -24,6 +24,7 @@ import {
   type Place,
 } from "@/lib/area";
 import { loadAppData, type AppData } from "@/lib/data";
+import { distanceM } from "@/lib/geo";
 import { percent } from "@/lib/households";
 import { onPlaceRequest } from "@/lib/place-request";
 import {
@@ -35,10 +36,12 @@ import {
 } from "@/lib/restaurants";
 import {
   figuresAt,
+  rankStations,
   SCORE_FACTORS,
   scoreArea,
   scoreLabel,
   topPercent,
+  type FactorKey,
   type ScoreSources,
 } from "@/lib/score";
 import AddressSearch from "./AddressSearch";
@@ -55,6 +58,7 @@ const RestaurantMap = dynamic(() => import("./RestaurantMap"), {
 });
 
 const MINUTES = [5, 10, 15];
+const NEARBY_M = 3000; // 「近くでスコアが高い駅」の範囲
 const EXAMPLES = ["天神", "博多", "大橋", "西新", "薬院", "千早"]; // すぐ試せる駅
 
 export default function ReportView() {
@@ -111,21 +115,54 @@ export default function ReportView() {
       householdColumns: base.householdColumns,
     };
     const references = data.stations.map((s) => figuresAt(s, src));
-    return { src, order, colorMap: assignColors(t, order), references };
+    // 駅ごとの総合スコア（おすすめの駅と、順位に使う）
+    const stationScores = rankStations(data.stations, references);
+    return {
+      src,
+      order,
+      colorMap: assignColors(t, order),
+      references,
+      stationScores,
+    };
   }, [data, base, major, minutes]);
 
   // 場所：駅を選んでいれば駅、住所で検索していればその場所（地図が毎回動き直さないよう、変わったときだけ作る）
   const place = useMemo<Place | null>(() => {
     const station = data?.stations.find((s) => s.name === stationName);
-    return station ? { label: `${station.name}駅`, lat: station.lat, lon: station.lon } : address;
+    return station
+      ? { label: `${station.name}駅`, lat: station.lat, lon: station.lon }
+      : address;
   }, [data, stationName, address]);
 
   const report = useMemo(() => {
     if (!data || !base || !scope || !place) return null;
     const figures = figuresAt(place, scope.src);
+    const score = scoreArea(figures, scope.references);
+    // おすすめの候補：今見ている駅と、徒歩圏が市の外にかかる駅は除く
+    // （市外の店と人口はデータにないため、「競合の少なさ」が実際より高く出てしまう）
+    const borderKey = `border_${minutes}` as "border_5" | "border_10" | "border_15";
+    const others = scope.stationScores.filter(
+      (s) => s.station.name !== stationName && !s.station[borderKey],
+    );
     return {
       figures,
-      score: scoreArea(figures, scope.references),
+      score,
+      // 市内71駅のまわりの中で何位にあたるか（自分より点が高い駅の数 + 1）
+      rank:
+        scope.stationScores.filter((s) => s.score.total > score.total).length +
+        1,
+      topStations: distinctSpots(others, 5),
+      // 今の場所から3km以内で、点が高い駅
+      // 並びは点の高い順のまま。近い駅どうしは1つにまとめる
+      nearbyBetter: distinctSpots(
+        others
+          .map((s) => ({
+            ...s,
+            distance: distanceM(place.lat, place.lon, s.station.lat, s.station.lon),
+          }))
+          .filter((s) => s.distance <= NEARBY_M && s.score.total > score.total),
+        3,
+      ),
       stations: nearestStations(place, data.stations, 3),
       traffic: busiestTraffic(place, base.trafficMeshes, scope.src.radiusM),
       landPrices: nearestLandPrices(place, base.commercial, "商業地", 3),
@@ -135,7 +172,7 @@ export default function ReportView() {
         return dLat * dLat + dLon * dLon <= (scope.src.radiusM * 1.6) ** 2;
       }),
     };
-  }, [data, base, scope, place]);
+  }, [data, base, scope, place, stationName, minutes]);
 
   // 市全体の世帯の割合（「平均より多い世帯」のひと言に使う）
   const cityHouseholdShares = useMemo(() => {
@@ -151,6 +188,13 @@ export default function ReportView() {
       ]),
     );
   }, [data]);
+
+  /** おすすめの駅のレポートに切り替え、ページの上に戻る */
+  const pickStation = (name: string) => {
+    setStationName(name);
+    setAddress(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   if (error)
     return (
@@ -274,6 +318,9 @@ export default function ReportView() {
                 {report.score.total}
               </span>
               <span className="text-xs text-neutral-500">/ 100点</span>
+              <span className="text-xs text-neutral-500">
+                市内{refCount}駅のまわりと比べて{report.rank}位相当
+              </span>
               <span className="mt-1 rounded-full bg-red-50 px-3 py-1 text-sm font-bold text-red-700 dark:bg-red-950 dark:text-red-200">
                 {scoreLabel(report.score.total)}
               </span>
@@ -465,6 +512,26 @@ export default function ReportView() {
               <LandPriceTable landPrices={report.landPrices} />
             </Panel>
           </div>
+
+          {/* 同じ条件でスコアが高い駅 */}
+          <section className="grid gap-4 print:hidden lg:grid-cols-2">
+            <SpotList
+              title="🏆 同じ条件でスコアが高い駅"
+              note={`ジャンル「${genre}」・徒歩${minutes}分で、総合スコアが高い順です。`}
+              spots={report.topStations}
+              current={report.score.total}
+              onPick={pickStation}
+            />
+            <SpotList
+              title={`🧭 近く（${NEARBY_M / 1000}km以内）でスコアが高い駅`}
+              note="今の場所の近くで、同じ条件で今の場所より総合スコアが高い駅です。"
+              emptyText="近くに、今の場所より総合スコアが高い駅はありません。"
+              spots={report.nearbyBetter}
+              current={report.score.total}
+              onPick={pickStation}
+              showDistance
+            />
+          </section>
         </>
       )}
 
@@ -492,6 +559,115 @@ export default function ReportView() {
       </section>
     </div>
   );
+}
+
+type Spot = {
+  station: { name: string };
+  score: { total: number; factors: Record<FactorKey, number> };
+  distance?: number;
+};
+
+/** スコアが高い駅の一覧（押すとその駅のレポートに切り替える） */
+function SpotList({
+  title,
+  note,
+  spots,
+  current,
+  onPick,
+  showDistance = false,
+  emptyText = "比べられる駅がありません。",
+}: {
+  title: string;
+  note: string;
+  spots: Spot[];
+  current: number;
+  onPick: (name: string) => void;
+  showDistance?: boolean;
+  emptyText?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-neutral-200 p-4 text-sm dark:border-neutral-800">
+      <h3 className="text-base font-bold">{title}</h3>
+      <p className="text-xs text-neutral-500">{note}</p>
+      {spots.length === 0 ? (
+        <p className="text-xs text-neutral-500">
+          {emptyText}
+        </p>
+      ) : (
+        <ol className="flex flex-col gap-2">
+          {spots.map((s, i) => {
+            const diff = s.score.total - current;
+            return (
+              <li
+                key={s.station.name}
+                className="flex items-center gap-3 rounded-lg border border-neutral-100 p-2 dark:border-neutral-800"
+              >
+                <span className="w-5 text-center font-bold text-neutral-400">
+                  {i + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold">
+                    {s.station.name}駅
+                    {showDistance && s.distance !== undefined && (
+                      <span className="ml-1 text-xs font-normal text-neutral-500">
+                        {(s.distance / 1000).toFixed(1)}km
+                      </span>
+                    )}
+                  </div>
+                  <div className="truncate text-xs text-neutral-500">
+                    強み：{strongestFactor(s.score.factors)}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-lg font-bold text-red-600">
+                    {s.score.total}
+                  </div>
+                  <div className="text-[10px] whitespace-nowrap text-neutral-500">
+                    {diff === 0
+                      ? "同じ点"
+                      : `今の場所より${diff > 0 ? "+" : ""}${diff}`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onPick(s.station.name)}
+                  className="rounded border border-neutral-300 px-2 py-1 text-xs whitespace-nowrap hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                >
+                  見る
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 点の高い順に並んだ駅から、count 個を選ぶ。
+ * 乗り換えで名前が違うだけの駅（例：千早と西鉄千早）が並ばないよう、
+ * すでに選んだ駅から MERGE_M 以内の駅はとばす
+ */
+const MERGE_M = 400;
+function distinctSpots<T extends { station: { lat: number; lon: number } }>(spots: T[], count: number): T[] {
+  const picked: T[] = [];
+  for (const s of spots) {
+    if (picked.length >= count) break;
+    const tooClose = picked.some(
+      (p) => distanceM(p.station.lat, p.station.lon, s.station.lat, s.station.lon) <= MERGE_M,
+    );
+    if (!tooClose) picked.push(s);
+  }
+  return picked;
+}
+
+/** いちばん点が高い項目の名前（「強み」として表示する） */
+function strongestFactor(factors: Record<FactorKey, number>): string {
+  const best = SCORE_FACTORS.reduce((a, b) =>
+    factors[b.key] > factors[a.key] ? b : a,
+  );
+  return best.label;
 }
 
 function Chip({
