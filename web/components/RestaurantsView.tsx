@@ -51,7 +51,7 @@ export default function RestaurantsView() {
   const [major, setMajor] = useState("");
   const [category, setCategory] = useState("");
   const [includeUnknown, setIncludeUnknown] = useState(false);
-  const [overlay, setOverlay] = useState<Overlay>("none");
+  const [overlay, setOverlay] = useState<Overlay>("population"); // 最初から人口のヒートマップを重ねる（店の集まり方と人の多さを見比べやすくする）
   const [householdColumn, setHouseholdColumn] = useState<HouseholdColumn>("hh_nuclear");
   const [stationName, setStationName] = useState("");
   const [address, setAddress] = useState<Place | null>(null); // 住所で検索した場所（駅を選ぶと外す）
