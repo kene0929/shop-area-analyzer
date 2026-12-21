@@ -8,7 +8,16 @@
  */
 import { useMemo } from "react";
 
-import { busiestTraffic, nearestStations, summarizeArea, withCenters, type Place } from "@/lib/area";
+import {
+  busiestTraffic,
+  formatChange,
+  formatLandPrice,
+  nearestLandPrices,
+  nearestStations,
+  summarizeArea,
+  withCenters,
+  type Place,
+} from "@/lib/area";
 import type { AppData } from "@/lib/data";
 import { percent } from "@/lib/households";
 import type { ColorColumn, LocatedShop, RGB } from "@/lib/restaurants";
@@ -40,8 +49,21 @@ export default function AreaReport(props: Props) {
       summary: summarizeArea(place, shops, meshes, radiusM, colorColumn, order, t.otherChain, householdColumns),
       stations: nearestStations(place, data.stations, 3),
       traffic: busiestTraffic(place, trafficMeshes, radiusM),
+      landPrices: nearestLandPrices(place, data.landPrices, "商業地", 3),
     };
-  }, [place, shops, meshes, radiusM, colorColumn, order, t.otherChain, householdColumns, data.stations, trafficMeshes]);
+  }, [
+    place,
+    shops,
+    meshes,
+    radiusM,
+    colorColumn,
+    order,
+    t.otherChain,
+    householdColumns,
+    data.stations,
+    trafficMeshes,
+    data.landPrices,
+  ]);
 
   if (!place || !report) {
     return (
@@ -51,7 +73,7 @@ export default function AreaReport(props: Props) {
     );
   }
 
-  const { summary, stations, traffic } = report;
+  const { summary, stations, traffic, landPrices } = report;
   const walkMeters = t.walkMetersPerMinute;
 
   return (
@@ -134,6 +156,42 @@ export default function AreaReport(props: Props) {
         ) : (
           <p className="text-xs text-neutral-500">徒歩圏に、交通量を調査した国道はありません。</p>
         )}
+      </section>
+
+      <section>
+        <h3 className="font-bold">土地の値段の目安（近くの商業地）</h3>
+        <table className="w-full text-xs">
+          <thead className="bg-neutral-100 dark:bg-neutral-800">
+            <tr>
+              <th className="p-1 text-left">地点</th>
+              <th className="p-1 text-right">距離</th>
+              <th className="p-1 text-right">1㎡あたり</th>
+              <th className="p-1 text-right">前年比</th>
+            </tr>
+          </thead>
+          <tbody>
+            {landPrices.map(({ point, distance }) => (
+              <tr key={point.point_id} className="border-t border-neutral-100 dark:border-neutral-800">
+                <td className="p-1">
+                  {point.address}
+                  <span className="block text-[10px] text-neutral-500">
+                    {point.source}（{point.as_of.slice(0, 4)}年{Number(point.as_of.slice(5, 7))}月1日時点）
+                  </span>
+                </td>
+                <td className="whitespace-nowrap p-1 text-right">{Math.round(distance).toLocaleString()} m</td>
+                <td className="whitespace-nowrap p-1 text-right font-semibold">{formatLandPrice(point.price)}</td>
+                <td
+                  className={`whitespace-nowrap p-1 text-right ${point.change > 0 ? "text-red-600 dark:text-red-400" : point.change < 0 ? "text-blue-600 dark:text-blue-400" : ""}`}
+                >
+                  {formatChange(point.change)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-1 text-xs text-neutral-500">
+          国や県が毎年調べている土地の値段です。家賃（テナントの賃料）そのものではありませんが、地価が高い場所ほど家賃も高い傾向があるので、「このあたりは高め・安め」の目安になります。実際の家賃は物件ごとに大きく違います。
+        </p>
       </section>
 
       <div className="flex flex-col gap-1 text-xs text-neutral-500">

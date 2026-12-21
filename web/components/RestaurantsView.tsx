@@ -53,6 +53,7 @@ export default function RestaurantsView() {
   const [includeUnknown, setIncludeUnknown] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>("population"); // 最初から人口のヒートマップを重ねる（店の集まり方と人の多さを見比べやすくする）
   const [householdColumn, setHouseholdColumn] = useState<HouseholdColumn>("hh_nuclear");
+  const [showLandPrices, setShowLandPrices] = useState(false); // 商業地の地価の地点を地図に出す
   const [stationName, setStationName] = useState("");
   const [address, setAddress] = useState<Place | null>(null); // 住所で検索した場所（駅を選ぶと外す）
   const [minutes, setMinutes] = useState(10);
@@ -115,6 +116,8 @@ export default function RestaurantsView() {
       .map((s) => ({ ...s, perShop: s.shopCount > 0 ? Math.round(s.passengers / s.shopCount) : null }))
       .sort((a, b) => b.shopCount - a.shopCount);
   }, [data, view]);
+
+  const commercialLandPrices = useMemo(() => data?.landPrices.filter((p) => p.use === "商業地") ?? [], [data]);
 
   if (error) return <p className="p-6 text-red-600">データを読み込めませんでした：{error}</p>;
   if (!data || !view) return <p className="p-6 text-neutral-500">データを読み込んでいます…</p>;
@@ -199,6 +202,10 @@ export default function RestaurantsView() {
             </select>
           </Field>
         )}
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={showLandPrices} onChange={(e) => setShowLandPrices(e.target.checked)} />
+          商業地の地価を表示する（土地の値段の目安）
+        </label>
         <h3 className="mt-2 font-bold">場所と距離</h3>
         <Field label="駅">
           <select
@@ -284,6 +291,7 @@ export default function RestaurantsView() {
                 traffic={data.traffic}
                 place={view.place}
                 radiusM={view.radiusM}
+                landPrices={showLandPrices ? commercialLandPrices : []}
               />
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">

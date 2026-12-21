@@ -6,7 +6,7 @@
  * 人口・世帯・交通量は 250m四方のマスごとのデータなので、「マスの中心が徒歩圏に入っているマス」を使います。
  * マスの一部だけが徒歩圏にかかる場合は丸ごと入るか入らないかになるため、だいたいの数字です。
  */
-import type { HouseholdColumn, PopulationMesh, Station, TrafficMesh } from "./data";
+import type { HouseholdColumn, LandPrice, PopulationMesh, Station, TrafficMesh } from "./data";
 import { distanceM, meshCenter } from "./geo";
 import type { ColorColumn, LocatedShop } from "./restaurants";
 
@@ -96,4 +96,26 @@ export function busiestTraffic(
     if (!best || m.total_24h > best.total_24h) best = m;
   }
   return best;
+}
+
+/** 地点から近い順に、指定した用途（例：商業地）の地価の地点を count 個返す（距離はメートル） */
+export function nearestLandPrices(place: { lat: number; lon: number }, points: LandPrice[], use: string, count: number) {
+  return points
+    .filter((p) => p.use === use)
+    .map((p) => ({ point: p, distance: distanceM(place.lat, place.lon, p.lat, p.lon) }))
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, count);
+}
+
+/** 1㎡あたりの価格を「◯万円」で表す（1万円未満は「◯円」） */
+export function formatLandPrice(yen: number): string {
+  if (yen < 10000) return `${yen.toLocaleString()}円`;
+  const man = yen / 10000;
+  return `${man >= 100 ? Math.round(man).toLocaleString() : man.toFixed(1).replace(/\.0$/, "")}万円`;
+}
+
+/** 前年比を「+1.2%」「-0.5%」「±0%」の形にする */
+export function formatChange(change: number): string {
+  if (change === 0) return "±0%";
+  return `${change > 0 ? "+" : ""}${change.toFixed(1)}%`;
 }

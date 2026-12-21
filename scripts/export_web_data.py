@@ -13,6 +13,7 @@ web/public/data/ に保存します。データを作り直したあとに実行
 - traffic.json     … 国道が通るメッシュの交通量
 - traffic_sections.json … 国道の区間ごとの交通量（交通量が多い区間の表に使う）
 - stations.json    … 駅の位置と乗降客数
+- land_prices.json … 土地の値段（地価公示・都道府県地価調査）の地点
 - meta.json        … 出典やデータの時点、書き出した日時
 
 ファイルを小さくするため、どのファイルも {"columns": [...], "rows": [[...], ...]} の形にしています
@@ -111,6 +112,12 @@ def export_stations() -> dict:
     return table(df, ["name", "lines", "passengers", "passengers_note", "area", "lat", "lon", "border_5", "border_10", "border_15"])
 
 
+def export_land_prices() -> dict:
+    df = pd.read_csv(PROCESSED / "fukuoka_land_prices.csv", encoding="utf-8-sig", dtype={"city_code": str})
+    df[["lat", "lon"]] = df[["lat", "lon"]].round(COORD_DIGITS)
+    return table(df, ["source", "as_of", "point_id", "area", "use", "price", "change", "address", "station", "station_m", "lat", "lon"])
+
+
 def export_meta() -> dict:
     return {
         "exportedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -125,6 +132,7 @@ def export_meta() -> dict:
             f"「{CENSUS_YEAR} 全国道路・街路交通情勢調査 一般交通量調査 箇所別基本表」（国土交通省）を加工して作成",
             "交通量メッシュの位置：© OpenStreetMap contributors（ODbL）",
             "緯度・経度がない店の一部は、国土地理院の住所検索を使って住所から位置を求めた",
+            "「国土数値情報（地価公示データ）」「国土数値情報（都道府県地価調査データ）」（国土交通省）をもとに作成（CC BY 4.0）",
         ],
     }
 
@@ -138,6 +146,7 @@ def main() -> None:
     write_json("traffic.json", export_traffic())
     write_json("traffic_sections.json", export_traffic_sections())
     write_json("stations.json", export_stations())
+    write_json("land_prices.json", export_land_prices())
     write_json("meta.json", export_meta())
 
 

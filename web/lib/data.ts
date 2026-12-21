@@ -92,6 +92,25 @@ export type Station = {
   border_15: string;
 };
 
+/**
+ * 土地の値段の地点（地価公示・都道府県地価調査）
+ * 家賃そのものではなく、「このあたりは高め・安め」の目安として使う
+ */
+export type LandPrice = {
+  source: "地価公示" | "地価調査";
+  as_of: string; // 価格の時点（例：2026-01-01）
+  point_id: string; // 標準地・基準地番号（例：福岡中央5-2）
+  area: string;
+  use: string; // 商業地 / 住宅地 / 工業地 など
+  price: number; // 1㎡あたりの価格（円）
+  change: number; // 前の年からの変動率（%）
+  address: string;
+  station: string; // 最寄り駅
+  station_m: number; // 最寄り駅までの道のり（m）
+  lat: number;
+  lon: number;
+};
+
 export type Meta = {
   exportedAt: string;
   stationYear: number;
@@ -108,6 +127,7 @@ export type AppData = {
   traffic: TrafficMesh[];
   trafficSections: TrafficSection[];
   stations: Station[];
+  landPrices: LandPrice[];
   meta: Meta;
 };
 
@@ -140,13 +160,14 @@ export function loadAppData(): Promise<AppData> {
     // まず meta.json（小さいファイル）を毎回確認して最新を読み、その「書き出した日時」を目印にして残りを読む
     const meta = await fetchJson<Meta>("meta.json", { revalidate: true });
     const version = meta.exportedAt;
-    const [taxonomy, shops, population, traffic, trafficSections, stations] = await Promise.all([
+    const [taxonomy, shops, population, traffic, trafficSections, stations, landPrices] = await Promise.all([
       fetchJson<Taxonomy>("taxonomy.json", { version }),
       fetchJson<Table>("restaurants.json", { version }),
       fetchJson<Table>("population.json", { version }),
       fetchJson<Table>("traffic.json", { version }),
       fetchJson<Table>("traffic_sections.json", { version }),
       fetchJson<Table>("stations.json", { version }),
+      fetchJson<Table>("land_prices.json", { version }),
     ]);
     return {
       taxonomy,
@@ -155,6 +176,7 @@ export function loadAppData(): Promise<AppData> {
       traffic: toObjects<TrafficMesh>(traffic),
       trafficSections: toObjects<TrafficSection>(trafficSections),
       stations: toObjects<Station>(stations),
+      landPrices: toObjects<LandPrice>(landPrices),
       meta,
     };
   })();
