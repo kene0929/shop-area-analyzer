@@ -1,0 +1,74 @@
+# 公開サイトの死活監視
+#
+# - 約15分ごとに scripts/monitor_site.py を実行する（GitHub の混み具合で遅れることがある）
+# - 異常があれば Issue を1つ作り、リポジトリの持ち主を担当にする（GitHub からメールが届く）
+# - 異常が続いている間は、新しい Issue を作らない
+# - 正常に戻ったら、Issue に記録を書いて閉じる
+#
+# 対応のしかたは docs/RUNBOOK.md を見る
+name: サイトの死活監視
+
+on:
+  schedule:
+    # 毎時0分は混みやすいので、少しずらす
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: "訓練：わざと1件失敗させて、通知が届くか確かめる"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+# 前の確認が終わらないうちに、次を重ねて動かさない
+concurrency:
+  group: site-monitor
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: サイトを確かめる
+        id: check
+        env:
+          DRILL: ${{ inputs.drill && '--drill' || '' }}
+        run: |
+          code=0
+          python3 -m scripts.monitor_site $DRILL > report.md || code=$?
+          cat report.md | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # 0＝正常、3＝サイトの異常。それ以外は監視そのもののエラーなので、この実行を失敗にする
+          if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then exit "$code"; fi
+
+      - name: Issue で知らせる
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          CODE: ${{ steps.check.outputs.code }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: "【監視】サイトに異常があります"
+        run: |
+          # 監視が作った、まだ開いている Issue を探す（同じ題名でも、ほかの人が作ったものは触らない）
+          number=$(gh issue list --state open --app github-actions --limit 100 --json number,title \
+            --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
+
+          {
+            echo
+            echo "実行の記録：$RUN_URL"
+            echo "対応のしかた：docs/RUNBOOK.md"
+          } >> report.md
+
+          if [ "$CODE" = "3" ] && [ -z "$number" ]; then
+            gh issue create --title "$TITLE" --body-file report.md --assignee "$OWNER"
+          elif [ "$CODE" = "0" ] && [ -n "$number" ]; then
+            { echo "正常に戻りました。"; echo; cat report.md; } > recovered.md
+            gh issue comment "$number" --body-file recovered.md
+            gh issue close "$number"
+          fi
